@@ -127,3 +127,7 @@ mcp.json
 cpuminer/
 cpuminer
 mine-testnet.sh
+
+# Local-only tooling folders (agent artifacts, Kiro config/specs)
+.agents/
+.kiro/
