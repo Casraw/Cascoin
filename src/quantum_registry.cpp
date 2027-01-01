@@ -55,7 +55,7 @@ QuantumPubKeyRegistry::QuantumPubKeyRegistry(const fs::path& dbPath,
         // Requirements: 1.1, 1.4
         m_db = std::make_unique<CDBWrapper>(dbPath, nCacheSize, fMemory, fWipe);
         m_initialized = true;
-        LogPrint(BCLog::ALL, "Quantum registry initialized at %s\n", dbPath.string());
+        LogPrint(BCLog::QUANTUM, "Quantum registry initialized at %s\n", dbPath.string());
     } catch (const std::exception& e) {
         // Requirements: 1.6 - Log error and continue with compact mode disabled
         m_lastError = strprintf("Failed to initialize quantum registry: %s", e.what());
@@ -69,17 +69,19 @@ QuantumPubKeyRegistry::~QuantumPubKeyRegistry()
     // Requirements: 1.5 - Graceful shutdown
     if (m_initialized && m_db) {
         Flush();
-        LogPrint(BCLog::ALL, "Quantum registry shutdown complete\n");
+        LogPrint(BCLog::QUANTUM, "Quantum registry shutdown complete\n");
     }
 }
 
-bool QuantumPubKeyRegistry::RegisterPubKey(const std::vector<unsigned char>& pubkey)
+bool QuantumPubKeyRegistry::RegisterPubKey(const std::vector<unsigned char>& pubkey,
+                                          bool* pfNewlyRegistered)
 {
+    if (pfNewlyRegistered) *pfNewlyRegistered = false;
     // Requirements: 2.5 - Validate public key size
     if (pubkey.size() != QUANTUM_PUBKEY_SIZE) {
         m_lastError = strprintf("Invalid quantum public key size: %d (expected %d)", 
                                 pubkey.size(), QUANTUM_PUBKEY_SIZE);
-        LogPrint(BCLog::ALL, "Quantum registry: %s\n", m_lastError);
+        LogPrint(BCLog::QUANTUM, "Quantum registry: %s\n", m_lastError);
         return false;
     }
     
@@ -96,7 +98,7 @@ bool QuantumPubKeyRegistry::RegisterPubKey(const std::vector<unsigned char>& pub
     std::pair<char, uint256> key = std::make_pair(DB_QUANTUM_PUBKEY, hash);
     if (m_db->Exists(key)) {
         // Already registered, this is not an error
-        LogPrint(BCLog::ALL, "Quantum pubkey already registered: %s\n", hash.ToString());
+        LogPrint(BCLog::QUANTUM, "Quantum pubkey already registered: %s\n", hash.ToString());
         return true;
     }
     
@@ -117,8 +119,100 @@ bool QuantumPubKeyRegistry::RegisterPubKey(const std::vector<unsigned char>& pub
     AddToCache(hash, pubkey);
     
     // Requirements: 10.1 - Log successful registration at debug level
-    LogPrint(BCLog::ALL, "Quantum pubkey registered: %s\n", hash.ToString());
-    
+    LogPrint(BCLog::QUANTUM, "Quantum pubkey registered: %s\n", hash.ToString());
+
+    if (pfNewlyRegistered) *pfNewlyRegistered = true;
+    return true;
+}
+
+bool QuantumPubKeyRegistry::UnregisterPubKey(const uint256& hash)
+{
+    if (!m_initialized || !m_db) {
+        m_lastError = "Quantum registry not initialized";
+        return false;
+    }
+
+    const std::pair<char, uint256> key = std::make_pair(DB_QUANTUM_PUBKEY, hash);
+    try {
+        if (!m_db->Erase(key, true /* fSync */)) {
+            m_lastError = strprintf("Failed to erase public key %s", hash.ToString());
+            LogPrintf("ERROR: Quantum registry: %s\n", m_lastError);
+            return false;
+        }
+    } catch (const std::exception& e) {
+        m_lastError = strprintf("Database erase error: %s", e.what());
+        LogPrintf("ERROR: Quantum registry: %s\n", m_lastError);
+        return false;
+    }
+
+    EraseFromCache(hash);
+    LogPrint(BCLog::QUANTUM, "Quantum pubkey unregistered: %s\n", hash.ToString());
+    return true;
+}
+
+bool QuantumPubKeyRegistry::RecordBlockRegistrations(const uint256& blockHash,
+                                                     const std::vector<uint256>& newHashes)
+{
+    if (!m_initialized || !m_db) {
+        return false;
+    }
+    // A block that registered nothing needs no journal entry.
+    if (newHashes.empty()) {
+        return true;
+    }
+
+    const std::pair<char, uint256> key = std::make_pair(DB_QUANTUM_BLOCK, blockHash);
+    try {
+        if (!m_db->Write(key, newHashes, true /* fSync */)) {
+            m_lastError = strprintf("Failed to write registration journal for block %s",
+                                    blockHash.ToString());
+            LogPrintf("ERROR: Quantum registry: %s\n", m_lastError);
+            return false;
+        }
+    } catch (const std::exception& e) {
+        m_lastError = strprintf("Database write error: %s", e.what());
+        LogPrintf("ERROR: Quantum registry: %s\n", m_lastError);
+        return false;
+    }
+
+    LogPrint(BCLog::QUANTUM, "Quantum registry: journalled %u registration(s) for block %s\n",
+             (unsigned)newHashes.size(), blockHash.ToString());
+    return true;
+}
+
+bool QuantumPubKeyRegistry::UndoBlock(const uint256& blockHash)
+{
+    if (!m_initialized || !m_db) {
+        return false;
+    }
+
+    const std::pair<char, uint256> key = std::make_pair(DB_QUANTUM_BLOCK, blockHash);
+    std::vector<uint256> hashes;
+    try {
+        if (!m_db->Read(key, hashes)) {
+            // No journal: the block registered no keys, or predates the journal.
+            return false;
+        }
+    } catch (const std::exception& e) {
+        m_lastError = strprintf("Database read error: %s", e.what());
+        LogPrintf("ERROR: Quantum registry: %s\n", m_lastError);
+        return false;
+    }
+
+    size_t removed = 0;
+    for (const uint256& h : hashes) {
+        if (UnregisterPubKey(h)) removed++;
+    }
+
+    try {
+        m_db->Erase(key, true /* fSync */);
+    } catch (const std::exception& e) {
+        LogPrintf("ERROR: Quantum registry: failed to drop journal for %s: %s\n",
+                  blockHash.ToString(), e.what());
+    }
+
+    LogPrintf("Quantum registry: reverted %u of %u registration(s) for disconnected block %s\n",
+              (unsigned)removed, (unsigned)hashes.size(), blockHash.ToString());
     return true;
 }
 
@@ -144,7 +238,7 @@ bool QuantumPubKeyRegistry::LookupPubKey(const uint256& hash, std::vector<unsign
         if (!m_db->Read(key, pubkey)) {
             // Requirements: 3.2 - Not found
             m_lastError = "Quantum public key not registered";
-            LogPrint(BCLog::ALL, "Quantum registry lookup failed: %s\n", hash.ToString());
+            LogPrint(BCLog::QUANTUM, "Quantum registry lookup failed: %s\n", hash.ToString());
             return false;
         }
     } catch (const std::exception& e) {
@@ -267,16 +361,24 @@ bool QuantumPubKeyRegistry::LookupCache(const uint256& hash, std::vector<unsigne
     
     // Move to front (most recently used) for proper LRU behavior
     // Requirements: 6.3, 6.4 - Cache lookup with LRU update
-    // Using const_cast is safe here because m_cacheList and m_cacheMap are mutable
-    // and we hold the lock
-    auto& mutableList = const_cast<std::list<std::pair<uint256, std::vector<unsigned char>>>&>(m_cacheList);
-    auto& mutableMap = const_cast<std::unordered_map<uint256, decltype(m_cacheList)::iterator, Uint256Hasher>&>(m_cacheMap);
-    
-    mutableList.splice(mutableList.begin(), mutableList, it->second);
-    mutableMap[hash] = mutableList.begin();
-    
-    pubkey = mutableList.begin()->second;
+    // m_cacheList/m_cacheMap are declared mutable, so no const_cast is needed.
+    m_cacheList.splice(m_cacheList.begin(), m_cacheList, it->second);
+    m_cacheMap[hash] = m_cacheList.begin();
+
+    pubkey = m_cacheList.begin()->second;
     return true;
+}
+
+void QuantumPubKeyRegistry::EraseFromCache(const uint256& hash)
+{
+    LOCK(m_cacheLock);
+
+    auto it = m_cacheMap.find(hash);
+    if (it == m_cacheMap.end()) {
+        return;
+    }
+    m_cacheList.erase(it->second);
+    m_cacheMap.erase(it);
 }
 
 uint64_t QuantumPubKeyRegistry::CountKeys() const
@@ -311,10 +413,15 @@ uint64_t QuantumPubKeyRegistry::CountKeys() const
 }
 
 /**
- * Convenience function to lookup a public key from the global registry
- * This is used by interpreter.cpp to avoid direct dependency on the registry class
- * 
- * This strong definition overrides the weak stub in quantum_consensus.cpp
+ * Convenience function to lookup a public key from the global registry.
+ * Used by interpreter.cpp to avoid a direct dependency on the registry class.
+ *
+ * Link model: this is the ONLY definition linked into libbitcoin_server (the
+ * node). script/quantum_registry_stub.cpp provides a different, always-false
+ * definition and is linked into libbitcoinconsensus and cascoin-tx instead.
+ * Nothing is declared weak - the two definitions simply never appear in the same
+ * binary. (An earlier comment here claimed a strong/weak override against
+ * quantum_consensus.cpp, which does not define this function at all.)
  */
 bool LookupQuantumPubKey(const uint256& hash, std::vector<unsigned char>& pubkey)
 {
@@ -379,7 +486,7 @@ bool VerifyQuantumTransaction(const QuantumWitnessData& witnessData,
 {
     // Witness must be valid
     if (!witnessData.isValid) {
-        LogPrint(BCLog::ALL, "VerifyQuantumTransaction: Invalid witness data - %s\n", 
+        LogPrint(BCLog::QUANTUM, "VerifyQuantumTransaction: Invalid witness data - %s\n", 
                  witnessData.error);
         return false;
     }
@@ -393,20 +500,20 @@ bool VerifyQuantumTransaction(const QuantumWitnessData& witnessData,
         
         // Validate public key size
         if (pubkey.size() != QUANTUM_PUBKEY_SIZE) {
-            LogPrint(BCLog::ALL, "VerifyQuantumTransaction: Invalid public key size %d (expected %d)\n",
+            LogPrint(BCLog::QUANTUM, "VerifyQuantumTransaction: Invalid public key size %d (expected %d)\n",
                      pubkey.size(), QUANTUM_PUBKEY_SIZE);
             return false;
         }
     } else {
         // Requirements: 5.2 - For reference, lookup public key from registry
         if (!g_quantumRegistry) {
-            LogPrint(BCLog::ALL, "VerifyQuantumTransaction: Quantum registry not initialized\n");
+            LogPrint(BCLog::QUANTUM, "VerifyQuantumTransaction: Quantum registry not initialized\n");
             return false;
         }
         
         if (!g_quantumRegistry->LookupPubKey(witnessData.pubkeyHash, pubkey)) {
             // Requirements: 3.2 - Public key not registered
-            LogPrint(BCLog::ALL, "VerifyQuantumTransaction: Public key not registered for hash %s\n",
+            LogPrint(BCLog::QUANTUM, "VerifyQuantumTransaction: Public key not registered for hash %s\n",
                      witnessData.pubkeyHash.ToString());
             return false;
         }
@@ -418,7 +525,7 @@ bool VerifyQuantumTransaction(const QuantumWitnessData& witnessData,
     CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(computedProgram.begin());
     if (computedProgram != quantumProgram) {
         // Requirements: 5.5 - Address derivation mismatch
-        LogPrint(BCLog::ALL, "VerifyQuantumTransaction: Public key does not match quantum address "
+        LogPrint(BCLog::QUANTUM, "VerifyQuantumTransaction: Public key does not match quantum address "
                  "(computed %s, expected %s)\n",
                  computedProgram.ToString(), quantumProgram.ToString());
         return false;
@@ -430,17 +537,17 @@ bool VerifyQuantumTransaction(const QuantumWitnessData& witnessData,
     quantumPubKey.SetQuantum(pubkey);
     
     if (!quantumPubKey.IsValid()) {
-        LogPrint(BCLog::ALL, "VerifyQuantumTransaction: Failed to create quantum public key\n");
+        LogPrint(BCLog::QUANTUM, "VerifyQuantumTransaction: Failed to create quantum public key\n");
         return false;
     }
     
     // Verify the signature using the quantum public key
     if (!quantumPubKey.Verify(sighash, witnessData.signature)) {
-        LogPrint(BCLog::ALL, "VerifyQuantumTransaction: FALCON-512 signature verification failed\n");
+        LogPrint(BCLog::QUANTUM, "VerifyQuantumTransaction: FALCON-512 signature verification failed\n");
         return false;
     }
     
-    LogPrint(BCLog::ALL, "VerifyQuantumTransaction: Signature verified successfully\n");
+    LogPrint(BCLog::QUANTUM, "VerifyQuantumTransaction: Signature verified successfully\n");
     return true;
 }
 
@@ -544,7 +651,7 @@ bool RebuildQuantumRegistry(const fs::path& datadir, int activationHeight, int c
                             // Register the public key
                             if (g_quantumRegistry->RegisterPubKey(parsedWitness.pubkey)) {
                                 keysRegistered++;
-                                LogPrint(BCLog::ALL, "Quantum registry rebuild: Registered pubkey %s from block %d\n",
+                                LogPrint(BCLog::QUANTUM, "Quantum registry rebuild: Registered pubkey %s from block %d\n",
                                          parsedWitness.pubkeyHash.ToString(), height);
                             }
                         }

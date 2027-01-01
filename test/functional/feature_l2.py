@@ -278,32 +278,56 @@ class L2FeatureTest(BitcoinTestFramework):
         self.seq_addr = addr
         self.log.info("   sequencer %s registered on-chain with 5 CAS burned stake" % addr)
 
-    def test_commitment_and_fraud_proof(self):
+    def post_commitment(self, block_num=None, state_root=None):
+        """Build, fund, sign and broadcast an L2COMMIT; mine it in. Returns the
+        l2_createcommitment result."""
         node = self.nodes[0]
-        self.log.info("6/7) L1 anchoring + fraud proof ...")
-        # Commit the latest L2 block's state root honestly.
-        j = node.l2_createcommitment()
-        block_num = j['l2BlockNumber']
-        honest_root = j['honestStateRoot']
+        if block_num is None:
+            j = node.l2_createcommitment()
+        elif state_root is None:
+            j = node.l2_createcommitment(block_num)
+        else:
+            j = node.l2_createcommitment(block_num, state_root)
         funded = node.fundrawtransaction(j['hex'])
         signed = node.signrawtransaction(funded['hex'])
         node.sendrawtransaction(signed['hex'])
         self.gen(2)
+        return j
+
+    def test_commitment_and_fraud_proof(self):
+        node = self.nodes[0]
+        self.log.info("6/7) L1 anchoring + fraud proof ...")
+        # Commit the latest L2 block's state root honestly.
+        j = self.post_commitment()
+        block_num = j['l2BlockNumber']
+        honest_root = j['honestStateRoot']
         c = node.l2_getcommitment(block_num)
         assert_equal(c['found'], True)
         assert_equal(c['stateRoot'], honest_root)
+        # The commitment is attributable: it carries the committing sequencer.
+        assert_equal(c['committer'], j['committer'])
         # Honest commitment -> no fraud.
         fp = node.l2_submitfraudproof(block_num)
         assert_equal(fp['fraudProven'], False)
+        self.log.info("   honest commit recorded, attributable, and clean")
 
-        # Fraudulent commitment (override with a bogus root) -> fraud proven.
+        # A state root that is committed WRONGLY the first time is still caught by
+        # the fraud proof. Done before the append-only check below so the
+        # sequencer's stake is still intact and slashing is actually exercised.
         bogus = 'de' * 32
-        j2 = node.l2_createcommitment(block_num, bogus)
-        funded2 = node.fundrawtransaction(j2['hex'])
-        signed2 = node.signrawtransaction(funded2['hex'])
-        node.sendrawtransaction(signed2['hex'])
-        self.gen(2)
-        fp2 = node.l2_submitfraudproof(block_num)
+        before_to = self.l2bal('0x7777777777777777777777777777777777777777')
+        node.l2_transfer(self.mint_addr, '0x7777777777777777777777777777777777777777', 1)
+        wait_until(lambda: self.l2bal('0x7777777777777777777777777777777777777777')
+                   == before_to + 1 * COIN, timeout=30)
+        # l2_createcommitment only BUILDS a transaction, so this is a cheap way to
+        # ask for the current L2 tip number without anchoring anything.
+        fresh_num = node.l2_createcommitment()['l2BlockNumber']
+        assert fresh_num > block_num, "expected a newly produced L2 block"
+        self.post_commitment(fresh_num, bogus)
+        c_fresh = node.l2_getcommitment(fresh_num)
+        assert_equal(c_fresh['found'], True)
+        assert_equal(c_fresh['stateRoot'], bogus)
+        fp2 = node.l2_submitfraudproof(fresh_num)
         assert_equal(fp2['fraudProven'], True)
         assert_greater_than(fp2['slashedAmount'], 0)
         # M4: proven fraud excludes the sequencer from the active set (exclusion
@@ -312,7 +336,20 @@ class L2FeatureTest(BitcoinTestFramework):
         seqs_after = node.l2_listsequencers()
         assert not any(s['address'] == self.seq_addr for s in seqs_after), \
             "excluded sequencer still listed as active"
-        self.log.info("   honest commit clean; bogus commit slashed + sequencer excluded")
+        self.log.info("   first-time bogus commitment slashed + sequencer excluded")
+
+        # Commitments are append-only: a second, CONFLICTING commitment for an L2
+        # block that already has one must NOT overwrite it. Before this was
+        # enforced, anyone could post a bogus root over the honest one and then
+        # "prove fraud" against the HONEST sequencer to get it excluded.
+        self.post_commitment(block_num, bogus)
+        c_after = node.l2_getcommitment(block_num)
+        assert_equal(c_after['stateRoot'], honest_root)
+        assert_equal(c_after['committer'], j['committer'])
+        # The honest root still stands, so no fraud can be manufactured against it.
+        fp3 = node.l2_submitfraudproof(block_num)
+        assert_equal(fp3['fraudProven'], False)
+        self.log.info("   conflicting commit rejected; honest root and committer unchanged")
 
     def test_l1_reorg_rollback(self):
         node = self.nodes[0]

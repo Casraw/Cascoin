@@ -1308,12 +1308,22 @@ bool TransactionSignatureChecker::CheckSig(const std::vector<unsigned char>& vch
         // Compute the signature hash using BIP143-style algorithm
         // Requirements: 2.8 (same BIP143-style sighash as witness v0)
         uint256 sighash = SignatureHash(scriptCode, *txTo, nIn, nHashType, amount, sigversion, this->txdata);
-        
-        // Verify the FALCON-512 signature
-        // The CPubKey::Verify method dispatches to VerifyQuantum for quantum keys
-        if (!pubkey.Verify(sighash, vchSig))
+
+        // Verify the FALCON-512 signature through the virtual VerifySignature(),
+        // NOT via pubkey.Verify() directly.
+        //
+        // Only VerifySignature() is overridden by CachingTransactionSignatureChecker.
+        // Calling pubkey.Verify() here bypassed the signature cache entirely, so
+        // every FALCON verification was redone from scratch when the transaction
+        // entered the mempool and again when the block containing it was connected
+        // - exactly the repeated-work DoS surface the cache exists to close.
+        // The base implementation forwards to pubkey.Verify(), which dispatches to
+        // VerifyQuantum() for quantum keys, so behaviour is unchanged.
+        // CSignatureCache::ComputeEntry() hashes pubkey.size() bytes via
+        // operator[], and both are quantum-aware, so all 897 bytes are covered.
+        if (!VerifySignature(vchSig, pubkey, sighash))
             return false;
-        
+
         return true;
     }
     
@@ -1449,8 +1459,13 @@ bool TransactionSignatureChecker::CheckSequence(const CScriptNum& nSequence) con
  */
 static bool VerifyWitnessV2Quantum(const CScriptWitness& witness, const std::vector<unsigned char>& program, unsigned int flags, const BaseSignatureChecker& checker, ScriptError* serror)
 {
-    // Requirements: 9.1, 9.2, 9.3 - Check if quantum features are active
-    // Reject 0x51/0x52 markers before activation with "Quantum features not yet active" error
+    // Requirements: 9.1, 9.2, 9.3 - Quantum features must be active.
+    //
+    // Defence in depth only: VerifyWitnessProgram() now short-circuits witness v2
+    // to anyone-can-spend when this flag is absent, so this branch is unreachable
+    // from the consensus path. It is kept for callers that invoke this function
+    // directly (tests, tooling), where reporting "not active" is more useful than
+    // silently succeeding.
     if (!(flags & SCRIPT_VERIFY_QUANTUM)) {
         return set_error(serror, SCRIPT_ERR_QUANTUM_NOT_ACTIVE);
     }
@@ -1638,15 +1653,30 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
     } else if (witversion == 2) {
         // Cascoin: Witness version 2 - Post-quantum FALCON-512 signatures
         // Requirements: 2.1, 2.2 (witness version 2 uses FALCON-512 verification)
-        // 
-        // Note: Activation height checking is done at a higher level (in validation.cpp)
-        // before calling VerifyScript. If we reach here, quantum features are active.
-        // 
-        // The program must be exactly 32 bytes (SHA256 hash of the quantum public key)
-        if (program.size() != 32) {
-            return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_WRONG_LENGTH);
+        //
+        // SOFT FORK RULE: witness v2 is only interpreted once SCRIPT_VERIFY_QUANTUM
+        // is set (i.e. at/after consensusparams.quantumActivationHeight, see
+        // GetBlockScriptFlags). Until then - and for any v2 program length this
+        // release does not define - it MUST behave exactly like an unknown witness
+        // version: anyone-can-spend.
+        //
+        // This is not cosmetic. Returning a script failure here instead would mean
+        // an upgraded node rejects a block that a non-upgraded node accepts (old
+        // nodes treat unknown witness versions as valid per BIP141), i.e. upgraded
+        // nodes fork off the chain. That is a hard fork, not a soft fork.
+        //
+        // Keeping non-32-byte v2 programs anyone-can-spend after activation follows
+        // the same reasoning and the taproot precedent: it leaves room for a future
+        // soft fork to give them meaning without splitting this release off.
+        if (!(flags & SCRIPT_VERIFY_QUANTUM) || program.size() != 32) {
+            // Relay policy still discourages spending these, so they do not
+            // propagate before the rules that give them meaning are active.
+            if (flags & SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM) {
+                return set_error(serror, SCRIPT_ERR_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM);
+            }
+            return set_success(serror);
         }
-        
+
         // Delegate to the quantum-specific verification function
         return VerifyWitnessV2Quantum(witness, program, flags, checker, serror);
     } else if (flags & SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM) {
@@ -1806,6 +1836,26 @@ size_t static WitnessSigOps(int witversion, const std::vector<unsigned char>& wi
         }
     }
 
+    // Cascoin: witness version 2 (post-quantum FALCON-512) deliberately
+    // contributes 0 to the sigop budget, and that is a considered decision rather
+    // than an omission:
+    //
+    //  - Block weight already bounds the work. A self-contained quantum input
+    //    carries ~1563 witness bytes (~1731 weight units including its non-witness
+    //    part), so MAX_BLOCK_WEIGHT caps a block at roughly 2300 FALCON
+    //    verifications; the compact registry form (~863 weight) caps it near 4600.
+    //    At liboqs FALCON-512 verification speeds that is well under the worst
+    //    case the 80,000-sigop budget permits for ECDSA, and script checks are
+    //    parallelised across -par threads on top of that.
+    //  - Assigning a non-zero cost would be a consensus tightening. Testnet is
+    //    already past quantumActivationHeight, so any block there containing a
+    //    witness v2 input would be retroactively invalidated and stall every
+    //    upgraded node - the same failure mode already documented for the CVM
+    //    subsidy cap in chainparams.cpp.
+    //
+    // If measurements later justify explicit costing, it needs its own activation
+    // height, not a silent change here.
+    //
     // Future flags may be implemented here.
     return 0;
 }

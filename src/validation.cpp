@@ -745,10 +745,20 @@ static bool AcceptToMemoryPoolWorker(const CChainParams& chainparams, CTxMemPool
             static CVM::FeeCalculator feeCalculator;
             static bool feeCalculatorInitialized = false;
             
-            // Initialize fee calculator on first use
-            if (!feeCalculatorInitialized) {
-                // TODO: Initialize with CVM database when available
+            // Bind the fee calculator to the CVM database.
+            //
+            // This used to be a TODO, leaving the mempool with a database-less
+            // calculator while block validation used a database-backed one. The two
+            // therefore produced different reputations, discounts and subsidies for
+            // the same transaction: the mempool could reject a transaction as
+            // underpaying that a miner would happily include, and vice versa.
+            //
+            // Retried on every call until the database is present, since the
+            // mempool can be exercised before CVM initialisation completes.
+            if (!feeCalculatorInitialized && CVM::g_cvmdb) {
+                feeCalculator.Initialize(CVM::g_cvmdb.get());
                 feeCalculatorInitialized = true;
+                LogPrint(BCLog::CVM, "AcceptToMemoryPool: CVM fee calculator bound to contract database\n");
             }
             
             // Calculate reputation-adjusted fee
@@ -1681,6 +1691,16 @@ DisconnectResult CChainState::DisconnectBlock(const CBlock& block, const CBlockI
         CVM::g_cvmdb->UndoBlock(pindex->GetBlockHash());
     }
 
+    // Cascoin: Quantum - remove the public keys this block registered. The
+    // registry is read by script verification (0x52 reference spends), so a
+    // registration from an orphaned block must not survive the reorg: otherwise
+    // this node would accept spends that a node which never saw the orphaned
+    // block rejects. A missing journal is not an error (block registered
+    // nothing, or predates the journal).
+    if (g_quantumRegistry && pindex) {
+        g_quantumRegistry->UndoBlock(pindex->GetBlockHash());
+    }
+
     CBlockUndo blockUndo;
     if (!UndoReadFromDisk(blockUndo, pindex)) {
         error("DisconnectBlock(): failure reading undo data");
@@ -2186,9 +2206,23 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
             blockValidatorInitialized = true;
         }
         
-        // Skip CVM validation if not initialized (pre-activation or db not ready)
         if (!blockValidatorInitialized) {
-            LogPrint(BCLog::CVM, "ConnectBlock(): CVM validator not initialized, skipping CVM validation\n");
+            // Unreachable on a real node: AppInitMain calls CVM::InitCVMDatabase()
+            // and returns InitError("Failed to initialize CVM database") if it
+            // fails, so cascoind never reaches block connection with a null
+            // g_cvmdb. That startup check is what guarantees a node cannot end up
+            // silently applying weaker rules than its peers because its local
+            // database happened not to open.
+            //
+            // This branch therefore only fires in contexts that deliberately never
+            // initialise CVM: unit tests and offline tooling. Skipping is correct
+            // there, but log it unconditionally rather than behind -debug=cvm so it
+            // can never be mistaken for normal operation.
+            if (CVM::IsCVMSoftForkActive(pindex->nHeight, chainparams.GetConsensus())) {
+                LogPrintf("ConnectBlock(): WARNING - CVM is active at height %d but no CVM "
+                          "database is available; CVM rules are NOT being applied to this "
+                          "block. This is expected only in tests/tooling.\n", pindex->nHeight);
+            }
         } else {
             // Validate CVM/EVM transactions in block
             CVM::BlockValidationResult cvmResult = blockValidator.ValidateBlock(
@@ -2196,7 +2230,14 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
             );
             
             if (!cvmResult.success) {
-                return error("ConnectBlock(): CVM/EVM validation failed: %s", cvmResult.error);
+                // Mark the block INVALID rather than just failing the connect.
+                // Returning a bare error() left state valid, so ConnectTip skipped
+                // InvalidBlockFound(): the block was never marked bad, the peer was
+                // never penalised, and the node retried the same block forever
+                // instead of rejecting it and moving on.
+                return state.DoS(100,
+                    error("ConnectBlock(): CVM/EVM validation failed: %s", cvmResult.error),
+                    REJECT_INVALID, "bad-cvm-block");
             }
             
             if (cvmResult.contractsExecuted > 0 || cvmResult.contractsDeployed > 0) {
@@ -2357,7 +2398,14 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
 
     // Cascoin: Quantum Registry - Register public keys from registration transactions
     // Requirements: 2.1-2.4 (Public key registration on successful validation)
+    //
+    // Every key this block introduces for the first time is collected and
+    // journalled under the block hash, so DisconnectBlock can remove them again.
+    // Registry contents are read by script verification, so leaving a reorged-out
+    // registration behind would make this node accept 0x52 reference spends that
+    // a freshly synced node rejects.
     if (pindex->nHeight >= chainparams.GetConsensus().quantumActivationHeight && g_quantumRegistry) {
+        std::vector<uint256> newlyRegistered;
         for (const auto& tx : block.vtx) {
             if (tx->IsCoinBase()) continue;
             
@@ -2376,11 +2424,13 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
                             
                             if (witnessData.isValid && witnessData.isRegistration) {
                                 // Register the public key
-                                if (g_quantumRegistry->RegisterPubKey(witnessData.pubkey)) {
-                                    LogPrint(BCLog::ALL, "ConnectBlock(): Registered quantum pubkey from tx %s at height %d\n",
-                                             tx->GetHash().ToString(), pindex->nHeight);
+                                bool fNew = false;
+                                if (g_quantumRegistry->RegisterPubKey(witnessData.pubkey, &fNew)) {
+                                    if (fNew) newlyRegistered.push_back(witnessData.pubkeyHash);
+                                    LogPrint(BCLog::QUANTUM, "ConnectBlock(): Registered quantum pubkey from tx %s at height %d (new=%d)\n",
+                                             tx->GetHash().ToString(), pindex->nHeight, (int)fNew);
                                 } else {
-                                    LogPrint(BCLog::ALL, "ConnectBlock(): Failed to register quantum pubkey from tx %s: %s\n",
+                                    LogPrint(BCLog::QUANTUM, "ConnectBlock(): Failed to register quantum pubkey from tx %s: %s\n",
                                              tx->GetHash().ToString(), g_quantumRegistry->GetLastError());
                                 }
                             }
@@ -2388,6 +2438,12 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
                     }
                 }
             }
+        }
+        if (!newlyRegistered.empty() &&
+            !g_quantumRegistry->RecordBlockRegistrations(pindex->GetBlockHash(), newlyRegistered)) {
+            // Without the journal a later reorg cannot undo these registrations,
+            // which would silently desynchronise this node's consensus view.
+            return AbortNode(state, "Failed to write quantum registry undo journal");
         }
     }
 

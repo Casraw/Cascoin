@@ -17,6 +17,60 @@
 #include <chainparams.h>    // Cascoin: Hive
 #include <base58.h>    // Cascoin: Hive
 #include <cvm/softfork.h>  // Cascoin: CVM OP_RETURN
+#include <pubkey.h>                 // Cascoin: Quantum - consensus size limits
+#include <quantum_registry_fwd.h>   // Cascoin: Quantum - ParseQuantumWitness, markers
+
+// Cascoin: policy must never be looser than consensus for quantum signatures.
+static_assert(MAX_QUANTUM_SIGNATURE_SIZE <= CPubKey::MAX_QUANTUM_SIGNATURE_SIZE,
+              "quantum signature relay policy is looser than the consensus limit");
+
+/**
+ * Cascoin: Quantum - is this witness-version-2 witness stack standard?
+ *
+ * VerifyWitnessV2Quantum() accepts TWO shapes, so policy has to accept both.
+ * Requiring exactly 2 items (as this code used to) made the compact registry
+ * form consensus-valid but unrelayable, which defeated the entire purpose of the
+ * FALCON pubkey registry: a 0x52 reference spend saves ~55% of the witness bytes
+ * but could never reach a miner through the mempool.
+ *
+ *   1 stack item : [0x51][pubkey 897][sig]      registration form
+ *                  [0x52][pubkeyHash 32][sig]   reference form
+ *   2 stack items: [sig][pubkey 897]             self-contained form
+ *
+ * The layout of the 1-item form is delegated to ParseQuantumWitness(), the same
+ * parser consensus uses, so policy cannot drift from consensus if the encoding
+ * changes.
+ */
+static bool IsStandardQuantumWitnessStack(const CScriptWitness& scriptWitness)
+{
+    const std::vector<std::vector<unsigned char>>& stack = scriptWitness.stack;
+
+    if (stack.size() == 1) {
+        if (stack[0].empty()) return false;
+        const uint8_t marker = stack[0][0];
+        if (marker != QUANTUM_WITNESS_MARKER_REGISTRATION &&
+            marker != QUANTUM_WITNESS_MARKER_REFERENCE) {
+            return false;
+        }
+        const QuantumWitnessData parsed = ParseQuantumWitness(stack);
+        if (!parsed.isValid) return false;
+        if (parsed.signature.empty()) return false;
+        if (parsed.signature.size() > MAX_QUANTUM_SIGNATURE_SIZE) return false;
+        if (parsed.isRegistration && parsed.pubkey.size() != QUANTUM_PUBLIC_KEY_SIZE) return false;
+        return true;
+    }
+
+    if (stack.size() == 2) {
+        const std::vector<unsigned char>& signature = stack[0];
+        const std::vector<unsigned char>& pubkey = stack[1];
+        if (signature.empty()) return false;
+        if (signature.size() > MAX_QUANTUM_SIGNATURE_SIZE) return false;
+        if (pubkey.size() != QUANTUM_PUBLIC_KEY_SIZE) return false;
+        return true;
+    }
+
+    return false;
+}
 
 CAmount GetDustThreshold(const CTxOut& txout, const CFeeRate& dustRelayFeeIn)
 {
@@ -286,22 +340,11 @@ bool IsWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
             }
         }
         
-        // Cascoin: Check witness version 2 (quantum) standard limits
-        // Requirements: 9.7 (enforce maximum 1024 bytes per signature)
+        // Cascoin: Check witness version 2 (quantum) standard limits.
+        // Accepts both the self-contained and the compact registry witness form.
+        // Requirements: 9.7 (per-signature size limit)
         if (witnessversion == 2 && witnessprogram.size() == 32) {
-            // Quantum witness should have exactly 2 stack items: [signature, pubkey]
-            if (tx.vin[i].scriptWitness.stack.size() != 2)
-                return false;
-            
-            const std::vector<unsigned char>& signature = tx.vin[i].scriptWitness.stack[0];
-            const std::vector<unsigned char>& pubkey = tx.vin[i].scriptWitness.stack[1];
-            
-            // Enforce signature size limit (Requirements 9.7)
-            if (signature.size() > MAX_QUANTUM_SIGNATURE_SIZE)
-                return false;
-            
-            // Enforce pubkey size (must be exactly 897 bytes for FALCON-512)
-            if (pubkey.size() != QUANTUM_PUBLIC_KEY_SIZE)
+            if (!IsStandardQuantumWitnessStack(tx.vin[i].scriptWitness))
                 return false;
         }
     }
@@ -332,10 +375,20 @@ bool HasQuantumSignatures(const CTransaction& tx)
     for (const CTxIn& txin : tx.vin) {
         if (txin.scriptWitness.IsNull())
             continue;
-        
-        // Check if this is a witness version 2 (quantum) input
-        // Quantum witness has exactly 2 stack items: [signature, pubkey]
-        // where pubkey is 897 bytes (FALCON-512)
+
+        // Compact registry form: a single stack item tagged 0x51 / 0x52. This was
+        // previously not detected at all, so reference spends were invisible to
+        // every caller of this function (fee estimation, relay filtering).
+        if (txin.scriptWitness.stack.size() == 1 && !txin.scriptWitness.stack[0].empty()) {
+            const uint8_t marker = txin.scriptWitness.stack[0][0];
+            if (marker == QUANTUM_WITNESS_MARKER_REGISTRATION ||
+                marker == QUANTUM_WITNESS_MARKER_REFERENCE) {
+                return true;
+            }
+        }
+
+        // Self-contained form: exactly 2 stack items [signature, pubkey]
+        // where pubkey is 897 bytes (FALCON-512).
         if (txin.scriptWitness.stack.size() == 2) {
             const std::vector<unsigned char>& pubkey = txin.scriptWitness.stack[1];
             if (pubkey.size() == QUANTUM_PUBLIC_KEY_SIZE) {
@@ -422,21 +475,10 @@ bool IsQuantumWitnessStandard(const CTransaction& tx, const CCoinsViewCache& map
         if (!prevScript.IsWitnessProgram(witnessversion, witnessprogram))
             continue;
         
-        // Check witness version 2 (quantum) standard limits
+        // Check witness version 2 (quantum) standard limits. Both the
+        // self-contained and the compact registry witness form are standard.
         if (witnessversion == 2 && witnessprogram.size() == 32) {
-            // Quantum witness should have exactly 2 stack items: [signature, pubkey]
-            if (tx.vin[i].scriptWitness.stack.size() != 2)
-                return false;
-            
-            const std::vector<unsigned char>& signature = tx.vin[i].scriptWitness.stack[0];
-            const std::vector<unsigned char>& pubkey = tx.vin[i].scriptWitness.stack[1];
-            
-            // Enforce signature size limit (Requirements 9.7)
-            if (signature.size() > MAX_QUANTUM_SIGNATURE_SIZE)
-                return false;
-            
-            // Enforce pubkey size (must be exactly 897 bytes for FALCON-512)
-            if (pubkey.size() != QUANTUM_PUBLIC_KEY_SIZE)
+            if (!IsStandardQuantumWitnessStack(tx.vin[i].scriptWitness))
                 return false;
         }
     }

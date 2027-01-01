@@ -406,7 +406,10 @@ namespace {
     // L2COMMIT OP_RETURN marker and payload layout.
     const char L2COMMIT_MARKER[] = "L2COMMIT";      // 8 bytes (no NUL)
     const size_t L2COMMIT_MARKER_SIZE = 8;
-    const size_t L2COMMIT_PAYLOAD_SIZE = 8 + 4 + 8 + 32;  // marker+chainId+blockNum+stateRoot
+    // marker + chainId + blockNum + stateRoot + recoverable sequencer signature.
+    // The signature is what makes a commitment attributable; see l2_globals.h.
+    const size_t L2COMMIT_SIG_SIZE = 65;
+    const size_t L2COMMIT_PAYLOAD_SIZE = 8 + 4 + 8 + 32 + L2COMMIT_SIG_SIZE;  // 117
 
     // L2FORCE OP_RETURN marker: a forced-inclusion transfer posted on L1 so the
     // sequencer cannot censor it. Layout: marker + serialized (signed) L2Transaction.
@@ -946,6 +949,76 @@ namespace {
             std::chrono::system_clock::now().time_since_epoch()).count();
     }
 
+    /**
+     * May @p seq author L2 block @p blockNumber?
+     *
+     * Used by BOTH the producer (self-restraint: do not build a block that is not
+     * ours) and IngestL2Block (acceptance: reject a block from a sequencer that
+     * was not entitled to produce it). Sharing one implementation is the point:
+     * previously only the producer applied leader gating, while ingest merely
+     * checked that a block was signed by whatever sequencer it NAMED. Any keypair
+     * could therefore author the next L2 block and, because fork choice is
+     * "first valid block at tip+1 wins", race the legitimate leader.
+     *
+     * Rules, in order:
+     *  - Bootstrap: while no sequencer is registered on-chain (fresh chain,
+     *    single-node dev/regtest) anyone may produce, otherwise the chain could
+     *    never start.
+     *  - Otherwise the author must be an active, non-excluded on-chain sequencer.
+     *  - With more than one active sequencer, the author must additionally be the
+     *    leader elected for this block's slot from L1-derived randomness.
+     *
+     * Deterministic: the eligible set comes from GetActiveSequencers(), which
+     * iterates the registry keyspace in a fixed order, and ElectLeader() is a pure
+     * function of (slot, eligible set, seed) that does not mutate election state.
+     * Every node therefore reaches the same verdict.
+     */
+    bool IsAuthorisedL2BlockAuthor(const uint160& seq, uint64_t blockNumber, std::string& reason) {
+        if (seq.IsNull()) {
+            reason = "block names no sequencer";
+            return false;
+        }
+
+        const std::vector<SequencerRegistration> activeSeqs = GetActiveSequencers();
+        if (activeSeqs.empty()) {
+            return true;  // bootstrap: no on-chain registry yet
+        }
+
+        if (!IsRegisteredSequencer(seq)) {
+            reason = strprintf("sequencer %s is not an active on-chain sequencer",
+                               seq.ToString());
+            return false;
+        }
+
+        if (activeSeqs.size() <= 1 || !IsLeaderElectionInitialized()) {
+            return true;  // sole sequencer, or election not available
+        }
+
+        std::vector<SequencerInfo> eligible;
+        eligible.reserve(activeSeqs.size());
+        for (const auto& r : activeSeqs) {
+            SequencerInfo si;
+            si.address = r.address;
+            si.verifiedStake = r.stake;
+            si.isEligible = true;
+            si.isVerified = true;
+            si.l2ChainId = GetL2ChainId();
+            eligible.push_back(si);
+        }
+
+        LeaderElection& le = GetLeaderElection();
+        const uint64_t slot = le.GetSlotForBlock(blockNumber);
+        const uint256 seed = le.GenerateElectionSeed(slot);
+        const LeaderElectionResult res = le.ElectLeader(slot, eligible, seed);
+        if (res.isValid && res.leaderAddress != seq) {
+            reason = strprintf("sequencer %s is not the elected leader for slot %llu (leader %s)",
+                               seq.ToString(), (unsigned long long)slot,
+                               res.leaderAddress.ToString());
+            return false;
+        }
+        return true;
+    }
+
     /** Produce a single L2 block from the pending pool, if there is work. */
     void ProduceOneBlock() {
         const uint160 seq = GetSequencerAddress();
@@ -978,34 +1051,19 @@ namespace {
                       g_l2TipHash.ToString().substr(0, 16));
         }
 
-        // The active sequencer set is the on-chain registry (M2). Used for both
-        // leader election (who may produce) and finality (2/3 signature quorum).
-        std::vector<SequencerRegistration> activeSeqs = GetActiveSequencers();
-        const size_t activeCount = activeSeqs.size();
-
-        // Leader gating (multi-sequencer): if more than one sequencer is
-        // registered on-chain, only the leader elected for this slot (from
-        // deterministic L1-derived randomness) may produce. With 0/1 registered
-        // sequencers (bootstrap / single-node) we always produce.
-        if (activeCount > 1 && IsLeaderElectionInitialized()) {
-            std::vector<SequencerInfo> eligible;
-            eligible.reserve(activeSeqs.size());
-            for (const auto& r : activeSeqs) {
-                SequencerInfo si;
-                si.address = r.address;
-                si.verifiedStake = r.stake;
-                si.isEligible = true;
-                si.isVerified = true;
-                si.l2ChainId = GetL2ChainId();
-                eligible.push_back(si);
-            }
-            LeaderElection& le = GetLeaderElection();
-            le.SetLocalSequencerAddress(seq);
-            uint64_t slot = le.GetSlotForBlock(g_l2TipNumber + 1);
-            uint256 seed = le.GenerateElectionSeed(slot);
-            LeaderElectionResult res = le.ElectLeader(slot, eligible, seed);
-            if (res.isValid && res.leaderAddress != seq) {
-                return;  // Not our turn to produce this slot.
+        // Authorisation to author the next block: registered sequencer, and the
+        // elected slot leader once more than one sequencer is registered. Uses the
+        // SAME check that IngestL2Block applies on acceptance, so a block we
+        // produce is never one our peers would reject (and vice versa).
+        if (IsLeaderElectionInitialized()) {
+            GetLeaderElection().SetLocalSequencerAddress(seq);
+        }
+        {
+            std::string why;
+            if (!IsAuthorisedL2BlockAuthor(seq, g_l2TipNumber + 1, why)) {
+                LogPrint(BCLog::L2, "L2 producer: not producing block %llu: %s\n",
+                         (unsigned long long)(g_l2TipNumber + 1), why);
+                return;
             }
         }
 
@@ -1080,10 +1138,11 @@ namespace {
             }
         }
         // Finality (M3): a block is final once a 2/3 supermajority of the active
-        // sequencer set has signed it. A sole/bootstrap sequencer (activeCount
-        // <= 1) finalizes immediately with its own signature; a multi-sequencer
-        // set starts non-final and finalizes as peer signatures aggregate.
-        block.isFinalized = HasFinalityQuorum(block, activeSeqs);
+        // sequencer set has signed it. A sole/bootstrap sequencer (active set of
+        // size <= 1) finalizes immediately with its own signature; a
+        // multi-sequencer set starts non-final and finalizes as peer signatures
+        // aggregate.
+        block.isFinalized = HasFinalityQuorum(block, GetActiveSequencers());
 
         // Atomically persist the touched account balances + the block + the tip
         // in a single write batch (crash-consistent).
@@ -1312,6 +1371,22 @@ bool IngestL2Block(const L2Block& block, std::string& err) {
         return false;
     }
 
+    // AUTHORISE the block: being signed by the sequencer it names only proves the
+    // author controls *some* key. Without the check below, any keypair could
+    // author the next L2 block, and because fork choice here is "first valid block
+    // at tip+1 wins", an outsider could race the legitimate leader and have its
+    // block accepted network-wide. Apply exactly the same rule the producer uses
+    // when deciding whether to build a block.
+    {
+        std::string why;
+        if (!IsAuthorisedL2BlockAuthor(block.header.sequencer, num, why)) {
+            err = "unauthorised producer: " + why;
+            LogPrintf("L2 sync: rejecting block %llu - %s\n",
+                      (unsigned long long)num, err);
+            return false;
+        }
+    }
+
     // Apply the block's transactions to our local state and INDEPENDENTLY
     // verify the sequencer's claimed state root. On a shared L1 the mint-derived
     // base state matches the sequencer's, so replaying the same transfers in
@@ -1395,7 +1470,19 @@ bool IngestL2Block(const L2Block& block, std::string& err) {
 // L1 anchoring: L2COMMIT commitments (Phase 1e)
 // ============================================================================
 
-CScript BuildL2CommitScript(uint32_t chainId, uint64_t l2BlockNumber, const uint256& stateRoot) {
+uint256 GetL2CommitSigHash(uint32_t chainId, uint64_t l2BlockNumber, const uint256& stateRoot) {
+    // Domain-separated so a signature cannot be replayed as an L2SEQREG action or
+    // an L2 block signature.
+    CHashWriter ss(SER_GETHASH, 0);
+    ss << std::string("L2COMMIT");
+    ss << chainId;
+    ss << l2BlockNumber;
+    ss << stateRoot;
+    return ss.GetHash();
+}
+
+CScript BuildL2CommitScript(uint32_t chainId, uint64_t l2BlockNumber, const uint256& stateRoot,
+                            const std::vector<unsigned char>& sig) {
     std::vector<unsigned char> payload;
     payload.reserve(L2COMMIT_PAYLOAD_SIZE);
     payload.insert(payload.end(), L2COMMIT_MARKER, L2COMMIT_MARKER + L2COMMIT_MARKER_SIZE);
@@ -1406,6 +1493,9 @@ CScript BuildL2CommitScript(uint32_t chainId, uint64_t l2BlockNumber, const uint
     WriteLE64(b8, l2BlockNumber);
     payload.insert(payload.end(), b8, b8 + 8);
     payload.insert(payload.end(), stateRoot.begin(), stateRoot.end());
+    std::vector<unsigned char> s = sig;
+    s.resize(L2COMMIT_SIG_SIZE, 0);
+    payload.insert(payload.end(), s.begin(), s.end());
 
     CScript script;
     script << OP_RETURN << payload;
@@ -1430,7 +1520,19 @@ std::optional<L2Commitment> ParseL2Commitment(const CTransaction& tx) {
         size_t off = L2COMMIT_MARKER_SIZE;
         c.chainId = ReadLE32(&data[off]); off += 4;
         c.l2BlockNumber = ReadLE64(&data[off]); off += 8;
-        memcpy(c.stateRoot.begin(), &data[off], 32);
+        memcpy(c.stateRoot.begin(), &data[off], 32); off += 32;
+        const std::vector<unsigned char> sig(data.begin() + off,
+                                             data.begin() + off + L2COMMIT_SIG_SIZE);
+
+        // Authenticate: recover the committer from the signature. An unsigned or
+        // unrecoverable commitment is not a commitment - drop it rather than
+        // record an unattributable state root that fraud proofs would act on.
+        CPubKey recovered;
+        if (!recovered.RecoverCompact(GetL2CommitSigHash(c.chainId, c.l2BlockNumber, c.stateRoot),
+                                      sig)) {
+            continue;
+        }
+        c.committer = recovered.GetID();
         return c;
     }
     return std::nullopt;
@@ -1442,24 +1544,71 @@ void ProcessConnectedBlockForCommits(const CBlock& block, int height) {
         const uint32_t ourChainId = static_cast<uint32_t>(GetL2ChainId());
         for (const auto& tx : block.vtx) {
             auto c = ParseL2Commitment(*tx);
-            if (!c) continue;
+            if (!c) continue;  // missing/unrecoverable signature, or not a commitment
             if (c->chainId != ourChainId) continue;
             c->l1Height = (uint64_t)height;
             c->l1TxHash = tx->GetHash();
 
+            // Authorisation: only an active on-chain sequencer may commit a state
+            // root. Bootstrap exception: while NO sequencer is registered on-chain
+            // (fresh chain / single-node dev), a validly signed commitment is
+            // accepted so the system can start up. As soon as one registration
+            // exists, outsiders can no longer commit - which is what closes the
+            // "forge a root, then fraud-proof the honest sequencer" attack.
+            const std::vector<SequencerRegistration> activeSeqs = GetActiveSequencers();
+            if (!activeSeqs.empty() && !IsRegisteredSequencer(c->committer)) {
+                LogPrintf("L2: Rejecting L2COMMIT for L2 block %llu at L1 height %d: "
+                          "signer %s is not an active on-chain sequencer\n",
+                          (unsigned long long)c->l2BlockNumber, height,
+                          c->committer.ToString());
+                continue;
+            }
+
             LOCK(cs_l2db);
             if (!g_l2db) continue;
+
+            // Append-only: the first commitment recorded for an L2 block number
+            // wins. Re-processing the same L1 transaction (rescan / -reindex) is
+            // idempotent, but a DIFFERENT root for a block we already have is
+            // never allowed to overwrite the earlier record. Overwriting was what
+            // made the old code exploitable.
+            L2Commitment existing;
+            if (g_l2db->Read(std::make_pair(DB_L2_COMMIT, c->l2BlockNumber), existing)) {
+                if (existing.stateRoot != c->stateRoot || existing.committer != c->committer) {
+                    LogPrintf("L2: Ignoring conflicting L2COMMIT for L2 block %llu at L1 height %d "
+                              "(kept %s by %s, saw %s by %s)\n",
+                              (unsigned long long)c->l2BlockNumber, height,
+                              existing.stateRoot.ToString().substr(0, 16),
+                              existing.committer.ToString(),
+                              c->stateRoot.ToString().substr(0, 16),
+                              c->committer.ToString());
+                    // Two conflicting signed commitments from the SAME sequencer are
+                    // self-proving equivocation, so exclusion needs no further proof.
+                    if (existing.committer == c->committer && !c->committer.IsNull()) {
+                        ExcludeSequencer(c->committer,
+                            strprintf("conflicting L2COMMIT for L2 block %llu",
+                                      (unsigned long long)c->l2BlockNumber));
+                    }
+                }
+                continue;
+            }
+
             CDBBatch batch(*g_l2db);
             batch.Write(std::make_pair(DB_L2_COMMIT, c->l2BlockNumber), *c);
             uint64_t latest = 0;
             g_l2db->Read(DB_L2_LATESTCOMMIT, latest);
+            // Monotonic: the pointer only moves forward. `>=` is safe (and needed
+            // so committing L2 block 0 sets the pointer) because we only get here
+            // for an L2 block number that had no record yet, so a duplicate can
+            // never re-trigger this and a lower number fails the comparison.
             if (c->l2BlockNumber >= latest) {
                 batch.Write(DB_L2_LATESTCOMMIT, c->l2BlockNumber);
             }
             g_l2db->WriteBatch(batch);
-            LogPrintf("L2: Recorded L2COMMIT for L2 block %llu (stateRoot=%s) at L1 height %d\n",
+            LogPrintf("L2: Recorded L2COMMIT for L2 block %llu (stateRoot=%s) by %s at L1 height %d\n",
                       (unsigned long long)c->l2BlockNumber,
-                      c->stateRoot.ToString().substr(0, 16), height);
+                      c->stateRoot.ToString().substr(0, 16),
+                      c->committer.ToString(), height);
 
             // Open a fraud-proof challenge window for this committed state root.
             FraudProofSystem& fps = GetGlobalFraudProofSystem();

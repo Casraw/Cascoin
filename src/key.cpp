@@ -280,34 +280,20 @@ CPubKey CKey::GetPubKey() const {
     // Handle quantum keys (Requirement 1.2)
     if (keyType == CKeyType::KEY_TYPE_QUANTUM) {
 #if ENABLE_QUANTUM
-        // Use the cached quantum public key if available
-        if (!quantumPubkey.empty() && quantumPubkey.size() == quantum::FALCON512_PUBLIC_KEY_SIZE) {
+        // The cached public key is the ONLY source of truth. A FALCON-512 public
+        // key cannot be derived from its secret key (see the note at the bottom
+        // of crypto/quantum/falcon.cpp), so there is no fallback: if the cache is
+        // missing, this key cannot produce an address and we must say so rather
+        // than return a plausible-looking but wrong 897-byte blob. Returning
+        // garbage here previously yielded addresses that the key could not spend.
+        if (quantumPubkey.size() == quantum::FALCON512_PUBLIC_KEY_SIZE) {
             CPubKey result;
             result.SetQuantum(quantumPubkey);
-            assert(result.IsValid());
             return result;
         }
-        
-        // Fallback: try to derive public key from private key
-        // This may fail if the private key format doesn't match expectations
-        std::vector<unsigned char> privkey(keydata.begin(), keydata.end());
-        std::vector<unsigned char> pubkey;
-        
-        if (quantum::DerivePublicKey(privkey, pubkey)) {
-            // Clear temporary private key for security
-            memory_cleanse(privkey.data(), privkey.size());
-            
-            // Create CPubKey from quantum public key
-            CPubKey result;
-            result.SetQuantum(pubkey);
-            assert(result.IsValid());
-            return result;
-        }
-        
-        // Clear temporary private key for security
-        memory_cleanse(privkey.data(), privkey.size());
-        
-        // Derivation failed - return invalid key
+
+        LogPrintf("CKey::GetPubKey: quantum key has no cached public key; "
+                  "cannot derive it from the secret key. Returning invalid pubkey.\n");
         return CPubKey();
 #else
         // Quantum support not compiled in - return invalid key

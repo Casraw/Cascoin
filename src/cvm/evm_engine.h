@@ -257,6 +257,20 @@ private:
     
     // Cryptographic trust integration
     bool VerifyReputationSignature(const std::vector<uint8_t>& signature, const uint160& signer);
+
+    // !! NOT DETERMINISTIC - MUST NOT BE REACHABLE FROM CONTRACT EXECUTION !!
+    //
+    // The three functions below mix GetTime() (and, for the random one,
+    // GetRandHash()) into their output. Contract execution happens inside
+    // ConnectBlock on every node, so anything that feeds wall-clock time or local
+    // entropy into a result would make the same transaction produce different
+    // state on different nodes and split the chain.
+    //
+    // They are currently only reachable from RunTrustIntegrationSelfTest() in
+    // evm_engine.cpp; no opcode dispatches to them. If any of this is ever needed
+    // from an opcode, the time source must become the block timestamp and the
+    // entropy source must become a block-derived value (e.g. BLOCKHASH), not
+    // GetRandHash().
     uint256 ComputeTrustEnhancedHash(const std::vector<uint8_t>& data, const uint160& caller);
     bool GenerateReputationBasedKey(const uint160& address, std::vector<uint8_t>& key);
     bool GenerateTrustAwareRandomNumber(const uint160& caller, uint256& random_number);

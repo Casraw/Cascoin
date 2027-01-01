@@ -204,9 +204,22 @@ bool IngestL2Block(const L2Block& block, std::string& err);
 // L1 anchoring: L2COMMIT commitments (Phase 1e)
 //
 // The sequencer periodically posts an L2 state-root commitment to L1 as an
-// OP_RETURN output: "L2COMMIT" <chainId:4> <l2BlockNumber:8> <stateRoot:32>.
+// OP_RETURN output:
+//
+//   "L2COMMIT" <chainId:4> <l2BlockNumber:8> <stateRoot:32> <compactSig:65>
+//
 // These commitments anchor the L2 chain to L1 and are the basis for later
 // fraud proofs / finalization.
+//
+// The trailing compact signature is MANDATORY and covers
+// GetL2CommitSigHash(chainId, l2BlockNumber, stateRoot); the committing
+// sequencer's address is recovered from it. Earlier revisions carried no
+// signature, so any user could post an arbitrary (blockNumber, stateRoot) pair
+// for a chain id: that overwrote the honest commitment, and because
+// l2_submitfraudproof compares the L1-committed root against the locally
+// recomputed one, it let an attacker "prove fraud" against an HONEST sequencer
+// and have it excluded. Commitments are therefore authenticated, authorised
+// against the on-chain sequencer registry, and recorded append-only.
 // ----------------------------------------------------------------------------
 
 /** A state-root commitment recorded from an L1 OP_RETURN. */
@@ -216,6 +229,7 @@ struct L2Commitment {
     uint256 stateRoot;
     uint64_t l1Height = 0;   // L1 block height the commitment was mined at
     uint256 l1TxHash;        // L1 transaction hash carrying the commitment
+    uint160 committer;       // sequencer address recovered from the signature
 
     ADD_SERIALIZE_METHODS;
     template <typename Stream, typename Operation>
@@ -225,6 +239,7 @@ struct L2Commitment {
         READWRITE(stateRoot);
         READWRITE(l1Height);
         READWRITE(l1TxHash);
+        READWRITE(committer);
     }
 };
 
@@ -252,8 +267,15 @@ struct SequencerRegistration {
     }
 };
 
-/** Build the OP_RETURN commitment script for a given L2 block/state root. */
-CScript BuildL2CommitScript(uint32_t chainId, uint64_t l2BlockNumber, const uint256& stateRoot);
+/** Hash the committing sequencer signs to authorise a state-root commitment. */
+uint256 GetL2CommitSigHash(uint32_t chainId, uint64_t l2BlockNumber, const uint256& stateRoot);
+
+/** Build the OP_RETURN commitment script for a given L2 block/state root.
+ *  @param sig 65-byte recoverable signature over GetL2CommitSigHash(...), made
+ *             with the sequencer key. Shorter/longer input is zero-padded or
+ *             truncated to 65 bytes, which will simply fail authentication. */
+CScript BuildL2CommitScript(uint32_t chainId, uint64_t l2BlockNumber, const uint256& stateRoot,
+                            const std::vector<unsigned char>& sig);
 
 // ----------------------------------------------------------------------------
 // M2: On-chain sequencer registry (L2SEQREG)

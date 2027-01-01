@@ -50,9 +50,20 @@ static const size_t QUANTUM_MAX_SIGNATURE_SIZE = 700;
 static const size_t QUANTUM_REGISTRY_CACHE_SIZE = 1000;
 
 /**
- * Database key prefix for quantum registry
+ * Database key prefixes for the quantum registry
+ *
+ * DB_QUANTUM_PUBKEY : pubkeyHash          -> 897-byte public key
+ * DB_QUANTUM_BLOCK  : block hash          -> list of pubkey hashes this block
+ *                                            registered for the FIRST time
+ *
+ * The per-block list is the undo journal. Registry contents feed script
+ * verification (LookupQuantumPubKey), so a registration made by a block that is
+ * later reorged out MUST be removed again; otherwise a node that saw the
+ * orphaned block accepts 0x52 reference spends that a freshly synced node
+ * rejects, which is a chain split waiting to happen.
  */
 static const char DB_QUANTUM_PUBKEY = 'Q';
+static const char DB_QUANTUM_BLOCK = 'B';
 
 /**
  * Result of parsing a quantum witness
@@ -118,10 +129,36 @@ public:
     /**
      * Register a public key in the registry
      * @param pubkey The 897-byte FALCON-512 public key
+     * @param pfNewlyRegistered Optional out-param, set to true only if this call
+     *        actually inserted the key (false when it was already present).
+     *        Callers building the per-block undo journal must pass this so a
+     *        reorg only removes keys the block itself introduced.
      * @return true if registered (or already exists), false on error
      * Requirements: 2.1, 2.2, 2.3, 2.4, 2.5
      */
-    bool RegisterPubKey(const std::vector<unsigned char>& pubkey);
+    bool RegisterPubKey(const std::vector<unsigned char>& pubkey,
+                        bool* pfNewlyRegistered = nullptr);
+
+    /**
+     * Persist the undo journal for a connected block.
+     *
+     * @param blockHash The connected block
+     * @param newHashes Pubkey hashes this block registered for the first time
+     * @return true on success. Writing an empty list is a no-op.
+     */
+    bool RecordBlockRegistrations(const uint256& blockHash,
+                                  const std::vector<uint256>& newHashes);
+
+    /**
+     * Undo every registration made by a block (reorg path).
+     *
+     * Removes the keys listed in the block's journal and drops the journal.
+     * A missing journal is not an error: the block may have registered nothing,
+     * or it may predate the journal.
+     *
+     * @return true if a journal was found and applied
+     */
+    bool UndoBlock(const uint256& blockHash);
     
     /**
      * Look up a public key by its hash
@@ -169,10 +206,12 @@ private:
     std::unique_ptr<CDBWrapper> m_db;
     
     // LRU cache: hash -> pubkey
-    // Uses std::list for LRU ordering and std::unordered_map for O(1) lookup
+    // Uses std::list for LRU ordering and std::unordered_map for O(1) lookup.
+    // Both are mutable so the const LookupCache() can perform its LRU splice
+    // under m_cacheLock without const_cast.
     mutable CCriticalSection m_cacheLock;
-    std::list<std::pair<uint256, std::vector<unsigned char>>> m_cacheList;
-    std::unordered_map<uint256, decltype(m_cacheList)::iterator, Uint256Hasher> m_cacheMap;
+    mutable std::list<std::pair<uint256, std::vector<unsigned char>>> m_cacheList;
+    mutable std::unordered_map<uint256, decltype(m_cacheList)::iterator, Uint256Hasher> m_cacheMap;
     
     // Statistics
     mutable std::atomic<uint64_t> m_cacheHits{0};
@@ -185,6 +224,10 @@ private:
     // Cache operations
     void AddToCache(const uint256& hash, const std::vector<unsigned char>& pubkey);
     bool LookupCache(const uint256& hash, std::vector<unsigned char>& pubkey) const;
+    void EraseFromCache(const uint256& hash);
+
+    // Remove a single registration (reorg path only; see UndoBlock).
+    bool UnregisterPubKey(const uint256& hash);
     
     // Count total keys in database
     uint64_t CountKeys() const;

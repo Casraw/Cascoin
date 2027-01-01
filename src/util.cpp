@@ -261,6 +261,7 @@ const CLogCategoryDesc LogCategories[] =
     {BCLog::RIALTO, "rialto"},        // Cascoin: Rialto
     {BCLog::CVM, "cvm"},              // Cascoin: CVM smart contracts
     {BCLog::L2, "l2"},                // Cascoin: L2 Layer 2 system
+    {BCLog::QUANTUM, "quantum"},      // Cascoin: post-quantum (FALCON-512) crypto
     {BCLog::ALL, "1"},
     {BCLog::ALL, "all"},
 };

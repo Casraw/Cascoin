@@ -108,6 +108,7 @@ namespace BCLog {
         RIALTO      = (1 << 23),    // Cascoin: Rialto
         CVM         = (1 << 24),    // Cascoin: CVM smart contracts
         L2          = (1 << 25),    // Cascoin: L2 Layer 2 system
+        QUANTUM     = (1 << 26),    // Cascoin: post-quantum (FALCON-512) crypto
         ALL         = ~(uint32_t)0,
     };
 }

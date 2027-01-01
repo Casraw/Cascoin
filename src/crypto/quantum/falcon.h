@@ -118,16 +118,15 @@ bool Verify(
 bool IsCanonicalSignature(const std::vector<unsigned char>& signature);
 
 /**
- * Derive a public key from a private key.
+ * There is deliberately no DerivePublicKey().
  *
- * @param[in] privkey Private key (1281 bytes)
- * @param[out] pubkey Output buffer for public key (will be resized to 897 bytes)
- * @return true on success, false on failure
+ * A FALCON-512 public key cannot be derived from its secret key: the
+ * PQClean/liboqs secret key is 1 + f(384) + g(384) + F(512) = 1281 bytes and
+ * carries no copy of the public key h. Callers must capture the 897-byte public
+ * key returned by GenerateKeyPair() and store it alongside the secret key.
+ *
+ * See the note at the bottom of falcon.cpp for the history of this.
  */
-bool DerivePublicKey(
-    const std::vector<unsigned char>& privkey,
-    std::vector<unsigned char>& pubkey
-);
 
 } // namespace quantum
 

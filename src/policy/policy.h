@@ -41,8 +41,16 @@ static const unsigned int MAX_STANDARD_P2WSH_STACK_ITEM_SIZE = 80;
 static const unsigned int MAX_STANDARD_P2WSH_SCRIPT_SIZE = 3600;
 
 /** Cascoin: Quantum signature size limits (Requirements 9.6, 9.7) */
-/** The maximum size of a quantum (FALCON-512) signature in bytes */
-static const unsigned int MAX_QUANTUM_SIGNATURE_SIZE = 1024;
+/**
+ * The maximum size of a quantum (FALCON-512) signature in bytes.
+ *
+ * MUST NOT exceed the consensus limit CPubKey::MAX_QUANTUM_SIGNATURE_SIZE (700).
+ * This used to be 1024, which made policy LOOSER than consensus: a 701..1024
+ * byte signature was relayed and mempool-accepted but could never confirm,
+ * i.e. free relay bandwidth for a transaction guaranteed to be invalid.
+ * policy.cpp static_asserts that the two agree.
+ */
+static const unsigned int MAX_QUANTUM_SIGNATURE_SIZE = 700;
 /** The maximum size of each witness stack item in a quantum witness program */
 static const unsigned int MAX_STANDARD_QUANTUM_STACK_ITEM_SIZE = 1024;
 /** The typical size of a FALCON-512 signature for fee estimation */

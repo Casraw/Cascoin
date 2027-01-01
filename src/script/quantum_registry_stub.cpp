@@ -15,9 +15,23 @@
 
 /**
  * Stub implementation of LookupQuantumPubKey
- * 
- * This always returns false because the registry is not available in
- * consensus-only builds. Reference transactions (0x52) will fail validation.
+ *
+ * Always returns false: the FALCON pubkey registry lives in the node's datadir
+ * and is not available to consensus-only builds.
+ *
+ * Because of this, builds that link this stub MUST NOT be used to render a
+ * verdict on witness-v2 (quantum) inputs - a 0x52 reference spend the node
+ * accepts would be reported invalid here. That divergence is now handled at the
+ * API boundary rather than silently:
+ *
+ *  - libbitcoinconsensus rejects bitcoinconsensus_SCRIPT_FLAGS_VERIFY_QUANTUM
+ *    with bitcoinconsensus_ERR_UNSUPPORTED_QUANTUM (see bitcoinconsensus.cpp).
+ *  - Without that flag, VerifyWitnessProgram() treats witness v2 as
+ *    anyone-can-spend, matching a pre-activation node, so this function is never
+ *    reached on the consensus path of such a build.
+ *
+ * cascoin-tx also links this stub; it only builds and inspects transactions and
+ * does not validate them.
  */
 bool LookupQuantumPubKey(const uint256& hash, std::vector<unsigned char>& pubkey)
 {

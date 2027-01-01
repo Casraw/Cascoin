@@ -67,9 +67,15 @@ struct BlockValidationResult {
  * These rules are consensus-enforcing: violating them makes the block INVALID.
  *   - a contract transaction with a missing or zero gas limit,
  *   - exceeding the per-transaction or per-block gas limit,
- *   - reputation/fee inconsistency (VerifyReputationGasCosts),
  *   - exceeding the per-block gas subsidy maximum,
  *   - failure to persist contract state.
+ *
+ * Reputation-based fees are explicitly NOT in that list. VerifyReputationGasCosts
+ * derives its expectation from node-local, mutable state (reputation scores, the
+ * local network-load estimate, locally tracked subsidies and price guarantees),
+ * so it cannot define block validity: two honest nodes would disagree about the
+ * same block and, since CVM state is not committed anywhere in the block,
+ * nothing would detect it. It is relay policy, enforced in AcceptToMemoryPool.
  *
  * The OUTCOME of running a contract is deliberately NOT consensus-enforcing. A
  * revert, an out-of-gas abort or an invalid opcode consumes the transaction's
@@ -176,8 +182,15 @@ public:
     // ===== Reputation-Based Gas Verification =====
     
     /**
-     * Verify reputation-based gas costs for transaction
-     * 
+     * Verify reputation-based gas costs for a transaction.
+     *
+     * POLICY ONLY - NOT a consensus rule. Do not call this from a path that can
+     * make a block invalid. The expectation it checks against is computed from
+     * node-local state (reputation, local network-load estimate, locally tracked
+     * gas subsidies and price guarantees), so different nodes legitimately reach
+     * different answers for the same transaction. Kept for relay/mempool use and
+     * for operator tooling that wants to explain a fee decision.
+     *
      * Ensures:
      * - Free gas eligibility is valid (80+ reputation)
      * - Gas discounts match reputation
@@ -388,6 +401,23 @@ private:
     // txid. Populated in ValidateBlock so DistributeGasSubsidies can record the
     // real gas used (rather than the gas limit) for each subsidy.
     std::map<uint256, uint64_t> m_txGasUsed;
+
+    // Timestamp of the block currently being validated (block.GetBlockTime()).
+    //
+    // DETERMINISM: every timestamp written to CVM state while connecting a block
+    // must come from the block itself, never from GetTime(). Wall-clock stamps
+    // differ on every node, so the trust/HAT records derived from them - and
+    // therefore the reputation scores read back out of them - would silently
+    // diverge across the network and between a live sync and a -reindex of the
+    // same chain.
+    int64_t m_blockTime = 0;
+
+    // Per-block gas ceiling for the current network, taken from
+    // chainparams.cvmMaxGasPerBlock at the start of ValidateBlock. Zero means
+    // "not validating a block", in which case CheckBlockGasLimit falls back to
+    // MAX_BLOCK_GAS. Previously the hardcoded constant was used directly, so the
+    // consensus parameter had no effect at all.
+    uint64_t m_maxBlockGas = 0;
     
     // Gas limit constants
     static constexpr uint64_t MAX_BLOCK_GAS = 10000000; // 10M gas per block

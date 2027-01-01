@@ -1038,13 +1038,24 @@ BOOST_AUTO_TEST_CASE(cpubkey_quantum_getquantumid)
     CPubKey pubkey = key.GetPubKey();
     BOOST_REQUIRE(pubkey.IsValid());
     
-    // GetQuantumID should return SHA256 hash of the public key
+    // GetQuantumID is the canonical quantum identifier: a SINGLE SHA256 over the
+    // public key bytes. It must match the witness program in the address and the
+    // key the FALCON pubkey registry is stored under, so pin it explicitly.
     uint256 quantumID = pubkey.GetQuantumID();
     BOOST_CHECK(!quantumID.IsNull());
-    
-    // GetHash should return the same value
+
+    std::vector<unsigned char> pubkeyBytes(pubkey.begin(), pubkey.end());
+    uint256 expectedSingleSha;
+    CSHA256().Write(pubkeyBytes.data(), pubkeyBytes.size()).Finalize(expectedSingleSha.begin());
+    BOOST_CHECK(quantumID == expectedSingleSha);
+
+    // GetHash() is a DIFFERENT thing: a double SHA256, used generically for both
+    // key types (e.g. as the wallet-encryption IV in crypter.cpp). It is
+    // deliberately not the quantum identifier, so the two must not be conflated.
+    // This test previously asserted they were equal, which never held.
     uint256 hash = pubkey.GetHash();
-    BOOST_CHECK(quantumID == hash);
+    BOOST_CHECK(quantumID != hash);
+    BOOST_CHECK(hash == Hash(pubkeyBytes.begin(), pubkeyBytes.end()));
 }
 
 // Test 52: Quantum public key GetID (Req 1.2)
@@ -3033,21 +3044,23 @@ BOOST_AUTO_TEST_CASE(property25_quantum_vs_ecdsa_transaction_sizes)
 }
 
 // Test 109: Property 26 - Signature size limit (Req 9.7)
-// For any signature exceeding 1024 bytes, the transaction SHALL be rejected as invalid.
+// A signature larger than the consensus limit SHALL be rejected as invalid.
 // **Validates: Requirements 9.7**
 BOOST_AUTO_TEST_CASE(property26_signature_size_limit)
 {
-    // Verify the policy constants
-    BOOST_CHECK_EQUAL(MAX_QUANTUM_SIGNATURE_SIZE, 1024u);
-    BOOST_CHECK_EQUAL(MAX_STANDARD_QUANTUM_STACK_ITEM_SIZE, 1024u);
-    
+    // The relay policy limit must equal the consensus limit. It used to be 1024,
+    // which was looser than consensus (700) and meant the mempool accepted and
+    // relayed signatures that could never confirm.
+    BOOST_CHECK_EQUAL(MAX_QUANTUM_SIGNATURE_SIZE, CPubKey::MAX_QUANTUM_SIGNATURE_SIZE);
+    BOOST_CHECK_EQUAL(MAX_QUANTUM_SIGNATURE_SIZE, 700u);
+
     // Test various signature sizes around the limit
     std::vector<std::pair<size_t, bool>> testCases = {
-        {700, true},    // Valid FALCON-512 signature
-        {800, true},    // Within limit
-        {1000, true},   // Within limit
-        {1024, true},   // At limit
-        {1025, false},  // Exceeds limit
+        {666, true},    // Typical FALCON-512 signature
+        {699, true},    // Within limit
+        {700, true},    // At limit
+        {701, false},   // Exceeds limit
+        {1024, false},  // Former (too loose) policy limit
         {1500, false},  // Well over limit
         {2000, false},  // Way over limit
     };
@@ -3076,9 +3089,9 @@ BOOST_AUTO_TEST_CASE(property26_signature_size_limit_property)
         
         // Check if within limit
         bool withinLimit = (sigSize <= MAX_QUANTUM_SIGNATURE_SIZE);
-        
-        // Verify the property: signatures <= 1024 bytes are valid, > 1024 are invalid
-        if (sigSize <= 1024) {
+
+        // Property: signatures up to the consensus limit are acceptable, larger ones are not
+        if (sigSize <= CPubKey::MAX_QUANTUM_SIGNATURE_SIZE) {
             BOOST_CHECK_MESSAGE(withinLimit, 
                 "Signature of size " << sigSize << " should be within limit");
         } else {

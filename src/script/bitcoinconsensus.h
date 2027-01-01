@@ -43,6 +43,10 @@ typedef enum bitcoinconsensus_error_t
     bitcoinconsensus_ERR_TX_DESERIALIZE,
     bitcoinconsensus_ERR_AMOUNT_REQUIRED,
     bitcoinconsensus_ERR_INVALID_FLAGS,
+    /** Cascoin: the caller asked for post-quantum (witness v2 / FALCON-512)
+     *  verification, which this library cannot provide. See the note on
+     *  bitcoinconsensus_SCRIPT_FLAGS_VERIFY_QUANTUM below. */
+    bitcoinconsensus_ERR_UNSUPPORTED_QUANTUM,
 } bitcoinconsensus_error;
 
 /** Script verification flags */
@@ -55,6 +59,24 @@ enum
     bitcoinconsensus_SCRIPT_FLAGS_VERIFY_CHECKLOCKTIMEVERIFY = (1U << 9), // enable CHECKLOCKTIMEVERIFY (BIP65)
     bitcoinconsensus_SCRIPT_FLAGS_VERIFY_CHECKSEQUENCEVERIFY = (1U << 10), // enable CHECKSEQUENCEVERIFY (BIP112)
     bitcoinconsensus_SCRIPT_FLAGS_VERIFY_WITNESS             = (1U << 11), // enable WITNESS (BIP141)
+    /**
+     * Cascoin: post-quantum witness version 2 (FALCON-512).
+     *
+     * THIS LIBRARY CANNOT VERIFY QUANTUM INPUTS. Passing this flag always fails
+     * with bitcoinconsensus_ERR_UNSUPPORTED_QUANTUM.
+     *
+     * Reason: the compact reference witness form (marker 0x52) resolves its
+     * public key through the node's on-disk FALCON pubkey registry. That state
+     * lives in the datadir and is not reachable from this stateless library, so
+     * a verdict rendered here could disagree with the node's verdict. Rather
+     * than return a plausible but possibly wrong answer, the flag is refused.
+     *
+     * If this flag is NOT passed, witness version 2 outputs are treated as
+     * anyone-can-spend - the same thing a node that has not yet reached
+     * quantumActivationHeight does. Consumers that must validate blocks at or
+     * after that height cannot rely on this library alone.
+     */
+    bitcoinconsensus_SCRIPT_FLAGS_VERIFY_QUANTUM             = (1U << 17),
     bitcoinconsensus_SCRIPT_FLAGS_VERIFY_ALL                 = bitcoinconsensus_SCRIPT_FLAGS_VERIFY_P2SH | bitcoinconsensus_SCRIPT_FLAGS_VERIFY_DERSIG |
                                                                bitcoinconsensus_SCRIPT_FLAGS_VERIFY_NULLDUMMY | bitcoinconsensus_SCRIPT_FLAGS_VERIFY_CHECKLOCKTIMEVERIFY |
                                                                bitcoinconsensus_SCRIPT_FLAGS_VERIFY_CHECKSEQUENCEVERIFY | bitcoinconsensus_SCRIPT_FLAGS_VERIFY_WITNESS

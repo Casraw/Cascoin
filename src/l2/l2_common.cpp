@@ -7,8 +7,13 @@
 
 namespace l2 {
 
-// Global L2 state - initialized from configuration
-static bool g_l2_enabled = true;  // Default: enabled
+// Global L2 state - initialized from configuration by l2::InitL2Config().
+//
+// Starts DISABLED on purpose. The effective default is network-dependent (off on
+// mainnet, on elsewhere; see l2_config.h) and is applied by InitL2Config during
+// startup. Defaulting the global to enabled meant any consumer that never calls
+// InitL2Config - unit tests, tools - silently ran L2 block processing.
+static bool g_l2_enabled = false;
 static L2NodeMode g_l2_mode = L2NodeMode::FULL_NODE;  // Default: full node
 static uint64_t g_l2_chain_id = DEFAULT_L2_CHAIN_ID;
 

@@ -13,12 +13,25 @@
 
 namespace l2 {
 
+bool L2EnabledByDefault()
+{
+    // Deliberately keyed off the network, not a single global default: see the
+    // comment on DEFAULT_L2_ENABLED_MAINNET in l2_config.h.
+    return ChainNameFromCommandLine() == CBaseChainParams::MAIN
+               ? DEFAULT_L2_ENABLED_MAINNET
+               : DEFAULT_L2_ENABLED_TESTNET;
+}
+
 std::string GetL2HelpMessage()
 {
     std::string strUsage;
     
     strUsage += HelpMessageGroup(_("Layer 2 options:"));
-    strUsage += HelpMessageOpt("-l2", strprintf(_("Enable L2 functionality (default: %u)"), DEFAULT_L2_ENABLED));
+    strUsage += HelpMessageOpt("-l2", strprintf(_("Enable L2 functionality "
+        "(default: %u on mainnet, %u on testnet/regtest). L2 is off by default on "
+        "mainnet while the bridge is one-way and sequencer slashing is not "
+        "economically enforced."),
+        DEFAULT_L2_ENABLED_MAINNET, DEFAULT_L2_ENABLED_TESTNET));
     strUsage += HelpMessageOpt("-nol2", _("Disable L2 functionality (equivalent to -l2=0)"));
     strUsage += HelpMessageOpt("-l2mode=<mode>", strprintf(_("L2 node mode: 0=disabled, 1=light, 2=full (default: %d)"), DEFAULT_L2_MODE));
     strUsage += HelpMessageOpt("-l2chainid=<n>", strprintf(_("L2 chain ID to connect to (default: %u)"), DEFAULT_L2_CHAIN_ID_VALUE));
@@ -36,14 +49,21 @@ bool InitL2Config()
         return true;
     }
     
-    // Check -l2 flag
-    bool l2Enabled = gArgs.GetBoolArg("-l2", DEFAULT_L2_ENABLED);
+    // Check -l2 flag (network-dependent default: off on mainnet)
+    bool l2Enabled = gArgs.GetBoolArg("-l2", L2EnabledByDefault());
     SetL2Enabled(l2Enabled);
     
     if (!l2Enabled) {
         SetL2NodeMode(L2NodeMode::DISABLED);
-        LogPrintf("L2: Disabled via -l2=0\n");
+        LogPrintf("L2: Disabled (%s)\n",
+                  gArgs.IsArgSet("-l2") ? "via -l2=0" : "default for this network");
         return true;
+    }
+
+    if (ChainNameFromCommandLine() == CBaseChainParams::MAIN) {
+        LogPrintf("L2: WARNING - L2 enabled on mainnet. The L1->L2 bridge is "
+                  "ONE-WAY: burned CAS cannot be withdrawn back to L1. Sequencer "
+                  "slashing is node-local bookkeeping and moves no coins.\n");
     }
     
     // Parse L2 mode

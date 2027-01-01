@@ -1301,7 +1301,22 @@ UniValue l2_createcommitment(const JSONRPCRequest& request)
     }
 
     uint32_t chainId = static_cast<uint32_t>(l2::GetL2ChainId());
-    CScript commitScript = l2::BuildL2CommitScript(chainId, blockNumber, committedRoot);
+
+    // Commitments are authenticated: sign the (chainId, blockNumber, stateRoot)
+    // tuple with this node's sequencer key. Peers recover the committer from this
+    // signature and check it against the on-chain sequencer registry, so an
+    // unsigned commitment is simply ignored by everyone.
+    if (!CVM::g_validatorKeys || !CVM::g_validatorKeys->HasValidatorKey()) {
+        throw JSONRPCError(RPC_MISC_ERROR,
+            "No sequencer key available; a commitment must be signed by a sequencer key");
+    }
+    const uint256 sighash = l2::GetL2CommitSigHash(chainId, blockNumber, committedRoot);
+    std::vector<unsigned char> sig;
+    if (!CVM::g_validatorKeys->SignCompact(sighash, sig)) {
+        throw JSONRPCError(RPC_MISC_ERROR, "Failed to sign the state-root commitment");
+    }
+
+    CScript commitScript = l2::BuildL2CommitScript(chainId, blockNumber, committedRoot, sig);
 
     // Build a raw transaction with a single 0-value OP_RETURN output. The caller
     // funds it (adds inputs + change + fee), signs, and broadcasts.
@@ -1313,6 +1328,7 @@ UniValue l2_createcommitment(const JSONRPCRequest& request)
     result.pushKV("l2BlockNumber", (int64_t)blockNumber);
     result.pushKV("stateRoot", committedRoot.GetHex());
     result.pushKV("honestStateRoot", block.header.stateRoot.GetHex());
+    result.pushKV("committer", CVM::g_validatorKeys->GetValidatorAddress().ToString());
     result.pushKV("commitScript", HexStr(commitScript.begin(), commitScript.end()));
     result.pushKV("message", "Fund with fundrawtransaction, sign with signrawtransaction, then sendrawtransaction");
     return result;
@@ -1356,6 +1372,8 @@ UniValue l2_getcommitment(const JSONRPCRequest& request)
         result.pushKV("stateRoot", c.stateRoot.GetHex());
         result.pushKV("l1Height", (int64_t)c.l1Height);
         result.pushKV("l1TxHash", c.l1TxHash.GetHex());
+        // Sequencer recovered from the commitment signature (who committed this).
+        result.pushKV("committer", c.committer.ToString());
         // Challenge-window / finalization status.
         l2::FraudProofSystem& fps = l2::GetGlobalFraudProofSystem();
         uint64_t now = (uint64_t)GetTime();

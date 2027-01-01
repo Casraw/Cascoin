@@ -210,18 +210,22 @@ EnhancedExecutionResult EnhancedVM::DeployContract(
         return CreateErrorResult("Contract deployment validation failed");
     }
     
-    // Generate contract address with proper nonce tracking
-    uint64_t nonce = 0;
-    if (database) {
-        // Get current nonce for deployer
-        nonce = database->GetNextNonce(deployer_address);
-        LogPrint(BCLog::CVM, "EnhancedVM: Using nonce %d for deployer %s\n",
-                 nonce, deployer_address.ToString());
-    } else {
-        // Fallback to timestamp-based nonce if no database
-        nonce = static_cast<uint64_t>(GetTime());
-        LogPrint(BCLog::CVM, "EnhancedVM: Using timestamp-based nonce %d (no database)\n", nonce);
+    // Generate contract address with proper nonce tracking.
+    //
+    // The nonce MUST come from the database. It determines the deployed contract
+    // address, so a locally-invented value would place the same deployment at a
+    // different address on different nodes. The previous fallback used
+    // GetTime() as the nonce, which did exactly that. Refuse to deploy instead:
+    // a missing database is a node-local fault, not something to paper over with
+    // a value nobody else can reproduce.
+    if (!database) {
+        LogPrintf("EnhancedVM: ERROR - cannot deploy contract without a database "
+                  "(the deployer nonce determines the contract address)\n");
+        return CreateErrorResult("Contract database unavailable");
     }
+    const uint64_t nonce = database->GetNextNonce(deployer_address);
+    LogPrint(BCLog::CVM, "EnhancedVM: Using nonce %d for deployer %s\n",
+             nonce, deployer_address.ToString());
     
     uint160 contract_address = GenerateContractAddress(deployer_address, nonce);
     

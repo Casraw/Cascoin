@@ -19,9 +19,25 @@
 namespace l2 {
 
 // Default values for L2 configuration
-static const bool DEFAULT_L2_ENABLED = true;
+//
+// L2 is OFF by default on mainnet and ON by default on testnet/regtest; see
+// L2EnabledByDefault(). Rationale: mainnet consensus.l2ActivationHeight is still
+// a placeholder, the bridge is one-way (burned CAS cannot be withdrawn back to
+// L1), and sequencer slashing is node-local bookkeeping rather than an
+// enforceable economic penalty. Until those are resolved, an ordinary mainnet
+// node should not run the L2 persistence DB, startup rescan, worker thread,
+// per-block state snapshots and P2P gossip, nor advertise NODE_L2. Operators who
+// want it can still pass -l2=1 explicitly.
+static const bool DEFAULT_L2_ENABLED_MAINNET = false;
+static const bool DEFAULT_L2_ENABLED_TESTNET = true;
 static const int DEFAULT_L2_MODE = static_cast<int>(L2NodeMode::FULL_NODE);
 static const uint64_t DEFAULT_L2_CHAIN_ID_VALUE = 1;
+
+/**
+ * Whether L2 is enabled by default on the currently selected network.
+ * Safe to call before chain params are selected (uses the command line).
+ */
+bool L2EnabledByDefault();
 
 /**
  * Get L2 help message for command-line options

@@ -64,6 +64,7 @@
 #include <l2/l2_config.h>  // Cascoin: L2 Layer 2 configuration
 #include <l2/l2_common.h>   // Cascoin: L2 enabled check
 #include <l2/l2_globals.h>  // Cascoin: L2 burn-and-mint block processor / rescan
+#include <crypto/quantum/falcon.h>  // Cascoin: Post-quantum (FALCON-512) subsystem
 #include <quantum_registry.h>  // Cascoin: Quantum public key registry
 #include <stdint.h>
 #include <stdio.h>
@@ -328,6 +329,7 @@ void Shutdown()
 #endif
     globalVerifyHandle.reset();
     ECC_Stop();
+    quantum::PQC_Stop();  // Cascoin: Quantum - mirror ECC_Stop()
     LogPrintf("%s: done\n", __func__);
 }
 
@@ -772,6 +774,16 @@ bool InitSanityCheck(void)
         return false;
     }
 
+    // Cascoin: Quantum - verify the FALCON-512 backend before it is ever used on
+    // a consensus path. Without this, a liboqs that is missing FALCON-512 or was
+    // built with a different parameter set only surfaces when a quantum input has
+    // to be validated, i.e. at block-connect time. Trivially true on builds
+    // without quantum support.
+    if (!quantum::PQC_InitSanityCheck()) {
+        InitError("Post-quantum cryptography (FALCON-512) sanity check failure. Aborting.");
+        return false;
+    }
+
     if (!glibc_sanity_test() || !glibcxx_sanity_test())
         return false;
 
@@ -1202,10 +1214,10 @@ bool AppInitParameterInteraction()
     if (gArgs.GetBoolArg("-rialto", DEFAULT_RIALTO_SUPPORT))
         nLocalServices = ServiceFlags(nLocalServices | NODE_RIALTO);
 
-    // Cascoin: L2 - advertise L2 service capability so peers gossip/relay L2
-    // blocks, transactions and sync requests to us.
-    if (gArgs.GetBoolArg("-l2", true))
-        nLocalServices = ServiceFlags(nLocalServices | NODE_L2);
+    // Cascoin: L2 - the NODE_L2 service bit is set further down, after
+    // l2::InitL2Config() has resolved -l2 / -nol2 / -l2mode. Setting it here from
+    // a hardcoded `true` default advertised L2 support on mainnet even when L2 was
+    // going to end up disabled.
 
     if (gArgs.GetArg("-rpcserialversion", DEFAULT_RPC_SERIALIZE_VERSION) < 0)
         return InitError("rpcserialversion must be non-negative.");
@@ -1263,6 +1275,13 @@ bool AppInitParameterInteraction()
         return InitError(_("Failed to initialize L2 configuration."));
     }
 
+    // Advertise L2 service capability (so peers gossip/relay L2 blocks,
+    // transactions and sync requests to us) only if L2 actually ended up enabled.
+    // This must run after InitL2Config so -nol2 and -l2mode=0 are honoured.
+    if (l2::IsL2Enabled()) {
+        nLocalServices = ServiceFlags(nLocalServices | NODE_L2);
+    }
+
     return true;
 }
 
@@ -1286,6 +1305,9 @@ bool AppInitSanityChecks()
     RandomInit();
     ECC_Start();
     globalVerifyHandle.reset(new ECCVerifyHandle());
+    // Cascoin: Quantum - initialise liboqs (OQS_init) before the sanity check
+    // below exercises FALCON-512. Mirrors ECC_Start() for secp256k1.
+    quantum::PQC_Start();
 
     // Sanity check
     if (!InitSanityCheck())
@@ -1379,7 +1401,23 @@ static void L2AutoCommit()
     }
 
     const uint32_t chainId = static_cast<uint32_t>(l2::GetL2ChainId());
-    const CScript commitScript = l2::BuildL2CommitScript(chainId, tip, block.header.stateRoot);
+
+    // Commitments must be signed with the sequencer key so they are attributable
+    // and can be authorised against the on-chain sequencer registry. Without a
+    // key we cannot commit at all - posting an unsigned commitment would simply
+    // be dropped by every peer.
+    if (!CVM::g_validatorKeys || !CVM::g_validatorKeys->HasValidatorKey()) {
+        LogPrint(BCLog::L2, "L2: auto-commit skipped (no sequencer key available)\n");
+        return;
+    }
+    const uint256 sighash = l2::GetL2CommitSigHash(chainId, tip, block.header.stateRoot);
+    std::vector<unsigned char> sig;
+    if (!CVM::g_validatorKeys->SignCompact(sighash, sig)) {
+        LogPrintf("L2: auto-commit skipped (failed to sign commitment for L2 block %d)\n", (int)tip);
+        return;
+    }
+
+    const CScript commitScript = l2::BuildL2CommitScript(chainId, tip, block.header.stateRoot, sig);
     std::string txid;
     if (L2SendOpReturnTx(pwallet, commitScript, txid)) {
         LogPrintf("L2: auto-committed L2 block %d (stateRoot=%s) via L1 tx %s\n",

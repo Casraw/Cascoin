@@ -6,12 +6,20 @@
 
 // For consensus library builds (BUILD_BITCOIN_INTERNAL), we don't have access
 // to the full logging infrastructure. Use a no-op macro instead.
+//
+// QUANTUM_LOG  - unconditional; reserved for real faults and one-shot startup lines.
+// QUANTUM_DEBUG- category-gated (-debug=quantum); for anything on the per-signature
+//                path. Verification runs once per input in the mempool and again at
+//                block connect, so an unconditional log line there is a log-flooding
+//                amplification vector driven by untrusted transaction data.
 #ifdef BUILD_BITCOIN_INTERNAL
 // Consensus library build - no logging available
 #define QUANTUM_LOG(...)
+#define QUANTUM_DEBUG(...)
 #else
 #include <util.h>
 #define QUANTUM_LOG LogPrintf
+#define QUANTUM_DEBUG(...) LogPrint(BCLog::QUANTUM, __VA_ARGS__)
 #endif
 
 #ifdef ENABLE_QUANTUM
@@ -26,6 +34,29 @@ namespace quantum {
 // Module state
 static std::atomic<bool> g_pqc_initialized{false};
 static std::mutex g_pqc_mutex;
+
+#ifdef ENABLE_QUANTUM
+/**
+ * Return this thread's cached FALCON-512 algorithm handle.
+ *
+ * OQS_SIG_new() heap-allocates a descriptor (sizes + function pointers) that is
+ * read-only once created. Allocating and freeing one per sign/verify put a
+ * malloc/free pair on the per-signature verification path, which runs once per
+ * input in the mempool and again at block connect. The handle is cached
+ * thread_local rather than shared globally so no assumption about liboqs
+ * object thread-safety is needed. It is released when the thread exits.
+ */
+static OQS_SIG* GetThreadFalconSig()
+{
+    struct SigHolder {
+        OQS_SIG* sig = nullptr;
+        SigHolder() { sig = OQS_SIG_new(OQS_SIG_alg_falcon_512); }
+        ~SigHolder() { if (sig) OQS_SIG_free(sig); }
+    };
+    static thread_local SigHolder holder;
+    return holder.sig;
+}
+#endif
 
 void PQC_Start()
 {
@@ -113,7 +144,7 @@ bool GenerateKeyPair(
     std::vector<unsigned char>& pubkey)
 {
 #ifdef ENABLE_QUANTUM
-    OQS_SIG* sig = OQS_SIG_new(OQS_SIG_alg_falcon_512);
+    OQS_SIG* sig = GetThreadFalconSig();
     if (sig == nullptr) {
         QUANTUM_LOG("ERROR: Failed to create FALCON-512 signature object\n");
         return false;
@@ -124,13 +155,11 @@ bool GenerateKeyPair(
     if (sig->length_secret_key != FALCON512_PRIVATE_KEY_SIZE) {
         QUANTUM_LOG("ERROR: liboqs FALCON-512 private key size mismatch: %zu (expected %zu)\n",
                   sig->length_secret_key, FALCON512_PRIVATE_KEY_SIZE);
-        OQS_SIG_free(sig);
         return false;
     }
     if (sig->length_public_key != FALCON512_PUBLIC_KEY_SIZE) {
         QUANTUM_LOG("ERROR: liboqs FALCON-512 public key size mismatch: %zu (expected %zu)\n",
                   sig->length_public_key, FALCON512_PUBLIC_KEY_SIZE);
-        OQS_SIG_free(sig);
         return false;
     }
 
@@ -144,8 +173,6 @@ bool GenerateKeyPair(
     // at least 256 bits of entropy from the system CSPRNG (Requirement 9.4)
     // On Linux: /dev/urandom, on Windows: CryptGenRandom
     OQS_STATUS status = OQS_SIG_keypair(sig, pubkey.data(), privkey.data());
-
-    OQS_SIG_free(sig);
 
     if (status != OQS_SUCCESS) {
         QUANTUM_LOG("ERROR: FALCON-512 key generation failed\n");
@@ -192,7 +219,7 @@ bool Sign(
         return false;
     }
 
-    OQS_SIG* sig = OQS_SIG_new(OQS_SIG_alg_falcon_512);
+    OQS_SIG* sig = GetThreadFalconSig();
     if (sig == nullptr) {
         QUANTUM_LOG("ERROR: Failed to create FALCON-512 signature object\n");
         return false;
@@ -207,8 +234,6 @@ bool Sign(
     // to prevent timing attacks (Requirement 9.5)
     OQS_STATUS status = OQS_SIG_sign(sig, signature.data(), &sigLen,
                                       message, messageLen, privkey.data());
-
-    OQS_SIG_free(sig);
 
     if (status != OQS_SUCCESS) {
         QUANTUM_LOG("ERROR: FALCON-512 signing failed\n");
@@ -277,21 +302,19 @@ bool Verify(
         return false;
     }
 
-    OQS_SIG* sig = OQS_SIG_new(OQS_SIG_alg_falcon_512);
+    OQS_SIG* sig = GetThreadFalconSig();
     if (sig == nullptr) {
         QUANTUM_LOG("ERROR: Failed to create FALCON-512 signature object\n");
         return false;
     }
 
     // Verify the signature using liboqs OQS_SIG_verify()
-    QUANTUM_LOG("DEBUG: Calling OQS_SIG_verify with pubkey size=%zu, message size=%zu, sig size=%zu\n",
-              pubkey.size(), messageLen, signature.size());
+    QUANTUM_DEBUG("FALCON-512 verify: pubkey=%zu message=%zu sig=%zu\n",
+                  pubkey.size(), messageLen, signature.size());
     OQS_STATUS status = OQS_SIG_verify(sig, message, messageLen,
                                         signature.data(), signature.size(),
                                         pubkey.data());
-    QUANTUM_LOG("DEBUG: OQS_SIG_verify returned status=%d (SUCCESS=%d)\n", status, OQS_SUCCESS);
-
-    OQS_SIG_free(sig);
+    QUANTUM_DEBUG("FALCON-512 verify result: status=%d (SUCCESS=%d)\n", status, OQS_SUCCESS);
 
     return (status == OQS_SUCCESS);
 #else
@@ -364,59 +387,25 @@ bool IsCanonicalSignature(const std::vector<unsigned char>& signature)
 #endif
 }
 
-bool DerivePublicKey(
-    const std::vector<unsigned char>& privkey,
-    std::vector<unsigned char>& pubkey)
-{
-#ifdef ENABLE_QUANTUM
-    if (privkey.size() != FALCON512_PRIVATE_KEY_SIZE) {
-        QUANTUM_LOG("ERROR: Invalid FALCON-512 private key size: %zu (expected %zu)\n",
-                  privkey.size(), FALCON512_PRIVATE_KEY_SIZE);
-        return false;
-    }
-
-    // liboqs FALCON-512 does not provide a direct API to derive the public key
-    // from the private key. However, we can use a workaround:
-    // 
-    // The liboqs FALCON-512 private key format stores the public key h
-    // at a specific offset. According to the FALCON specification and liboqs
-    // implementation, the private key structure is:
-    //   - 1 byte header
-    //   - Compressed representation of f, g, F (variable size, ~383 bytes)
-    //   - Public key h (897 bytes)
-    //
-    // However, the exact offset depends on the compression. A safer approach
-    // is to sign a test message and verify with different public key candidates,
-    // or to store the public key separately during key generation.
-    //
-    // For now, we use the approach of extracting from the end of the private key,
-    // which works for the liboqs FALCON-512 implementation where the public key
-    // is stored at the end.
-    
-    // The liboqs FALCON-512 private key is 1281 bytes:
-    // According to liboqs source code (sig_falcon.c), the secret key format is:
-    // [header(1)] [compressed_f_g_F(383)] [public_key_h(897)] = 1281 bytes
-    // So the public key starts at offset 384 (1 + 383)
-    
-    static constexpr size_t FALCON512_PUBKEY_OFFSET = 384;
-    
-    if (privkey.size() < FALCON512_PUBKEY_OFFSET + FALCON512_PUBLIC_KEY_SIZE) {
-        QUANTUM_LOG("ERROR: FALCON-512 private key too small for public key extraction\n");
-        return false;
-    }
-    
-    pubkey.resize(FALCON512_PUBLIC_KEY_SIZE);
-    std::copy(privkey.begin() + FALCON512_PUBKEY_OFFSET, 
-              privkey.begin() + FALCON512_PUBKEY_OFFSET + FALCON512_PUBLIC_KEY_SIZE, 
-              pubkey.begin());
-
-    return true;
-#else
-    (void)privkey;
-    (void)pubkey;
-    QUANTUM_LOG("ERROR: Post-quantum cryptography support not compiled in\n");
-    return false;
-#endif
-}
+// NOTE: DerivePublicKey() intentionally does not exist.
+//
+// A FALCON-512 public key CANNOT be recovered from the secret key alone. The
+// PQClean/liboqs secret key encoding is
+//
+//     1 byte header + f (384 B) + g (384 B) + F (512 B) = 1281 bytes
+//
+// and contains no copy of the public key h. An earlier version of this file
+// claimed the layout was [header][f,g,F (383 B)][h (897 B)] and sliced 897
+// bytes out of offset 384; that returned bytes taken from g and F, i.e. a
+// well-formed-looking but completely wrong public key. Because
+// CPubKey::IsValid() only checks the 897-byte length for quantum keys, the
+// bogus value passed every downstream check and produced addresses that the
+// private key could not spend.
+//
+// Consequence for callers: the 897-byte public key must be captured at key
+// generation time and carried alongside the secret key (see CKey::quantumPubkey
+// and CKey::SetQuantumKeyData). This also means FALCON keys cannot participate
+// in BIP32-style derivation and cannot be recovered from a seed alone; wallet
+// backups must contain the public key.
 
 } // namespace quantum

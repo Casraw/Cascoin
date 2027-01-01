@@ -10,6 +10,7 @@
 #include <script/standard.h>
 #include <util.h>
 
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -134,6 +135,26 @@ static bool DecryptKey(const CKeyingMaterial& vMasterKey, const std::vector<unsi
     if(!DecryptSecret(vMasterKey, vchCryptedSecret, vchPubKey.GetHash(), vchSecret))
         return false;
 
+    // Cascoin: Quantum - a FALCON-512 secret is 1281 bytes, not 32. The
+    // public key is NOT derivable from the FALCON secret key, so it has to be
+    // taken from the stored CPubKey (which is what SetQuantumKeyData expects).
+    // Without this branch every quantum key in an encrypted wallet fails to
+    // decrypt, and a wallet holding both an ECDSA and a quantum key would then
+    // trip the keyPass && keyFail path in Unlock().
+    if (vchPubKey.IsQuantum()) {
+        if (vchSecret.size() != CKey::QUANTUM_PRIVATE_KEY_SIZE)
+            return false;
+
+        const std::vector<unsigned char> pubkeyBytes(vchPubKey.begin(), vchPubKey.end());
+        if (pubkeyBytes.size() != CPubKey::QUANTUM_PUBLIC_KEY_SIZE)
+            return false;
+
+        if (!key.SetQuantumKeyData(vchSecret.data(), vchSecret.size(), pubkeyBytes))
+            return false;
+
+        return key.VerifyPubKey(vchPubKey);
+    }
+
     if (vchSecret.size() != 32)
         return false;
 
@@ -201,8 +222,13 @@ bool CCryptoKeyStore::Unlock(const CKeyingMaterial& vMasterKeyIn)
         }
         if (keyPass && keyFail)
         {
+            // Cascoin: report the problem to the caller instead of aborting the
+            // whole node. A partially-decryptable keystore is a wallet-level
+            // fault; killing the process takes the chain state down with it and
+            // gives the user no way to recover or diagnose.
             LogPrintf("The wallet is probably corrupted: Some keys decrypt but not all.\n");
-            assert(false);
+            throw std::runtime_error("Error unlocking wallet: some keys decrypt but not all. "
+                                     "Your wallet file may be corrupt.");
         }
         if (keyFail || !keyPass)
             return false;
@@ -315,6 +341,15 @@ bool CCryptoKeyStore::EncryptKeys(CKeyingMaterial& vMasterKeyIn)
     {
         const CKey &key = mKey.second;
         CPubKey vchPubKey = key.GetPubKey();
+        // Cascoin: refuse to encrypt a key whose public key cannot be determined
+        // (a quantum key with no cached public key). Storing an invalid CPubKey
+        // would make the record permanently unusable and, because the pubkey hash
+        // doubles as the encryption IV, unrecoverable.
+        if (!vchPubKey.IsValid()) {
+            LogPrintf("CCryptoKeyStore::EncryptKeys: refusing to encrypt key with "
+                      "undeterminable public key\n");
+            return false;
+        }
         CKeyingMaterial vchSecret(key.begin(), key.end());
         std::vector<unsigned char> vchCryptedSecret;
         if (!EncryptSecret(vMasterKeyIn, vchSecret, vchPubKey.GetHash(), vchCryptedSecret))

@@ -60,7 +60,18 @@ static uint64_t ExtractTransactionValue(const CTransaction& tx, int cvmOutputInd
 }
 
 // Helper: Update behavior + temporal metrics for an address after CVM activity
-static void UpdateActivityMetrics(CVMDatabase& db, const uint160& actor, const uint256& txid, const uint160& partner) {
+/**
+ * Record HAT behaviour/temporal metrics for a contract interaction.
+ *
+ * @param blockTime Timestamp of the block being connected. MUST be used instead
+ *        of GetTime(): this runs inside ConnectBlock, so a wall-clock stamp would
+ *        write a different value on every node for the same block and make the
+ *        derived trust/reputation state node-local. It would also make a
+ *        -reindex of the same chain produce different state than the original
+ *        sync. The block timestamp is an objective, agreed-upon value.
+ */
+static void UpdateActivityMetrics(CVMDatabase& db, const uint160& actor, const uint256& txid,
+                                  const uint160& partner, int64_t blockTime) {
     try {
         SecureHAT hat(db);
         
@@ -71,27 +82,27 @@ static void UpdateActivityMetrics(CVMDatabase& db, const uint160& actor, const u
         // wrap them into TrustNodeId without narrowing.
         if (metrics.address.type == 0) {
             metrics.address = TrustNodeId::FromLegacyUint160(actor);
-            metrics.account_creation = GetTime();
+            metrics.account_creation = blockTime;
         }
         TradeRecord trade;
         trade.txid = txid;
         trade.partner = TrustNodeId::FromLegacyUint160(partner);
         trade.volume = 0;
-        trade.timestamp = GetTime();
+        trade.timestamp = blockTime;
         trade.success = true;
         trade.disputed = false;
         metrics.AddTrade(trade);
-        metrics.AddActivity(GetTime());
+        metrics.AddActivity(blockTime);
         metrics.UpdateScores();
         hat.StoreBehaviorMetrics(metrics);
         
         // Temporal metrics
         TemporalMetrics temporal = hat.GetTemporalMetrics(actor);
-        if (temporal.account_creation == 0 || temporal.account_creation >= GetTime()) {
-            temporal.account_creation = GetTime();
+        if (temporal.account_creation == 0 || temporal.account_creation >= blockTime) {
+            temporal.account_creation = blockTime;
         }
-        temporal.last_activity = GetTime();
-        temporal.activity_timestamps.push_back(GetTime());
+        temporal.last_activity = blockTime;
+        temporal.activity_timestamps.push_back(blockTime);
         // Keep last 1000 timestamps to avoid unbounded growth
         if (temporal.activity_timestamps.size() > 1000) {
             temporal.activity_timestamps.erase(temporal.activity_timestamps.begin());
@@ -216,7 +227,15 @@ BlockValidationResult BlockValidator::ValidateBlock(
     // ACTIVE validation path (bugfix 2.60), instead of an empty uint256(). This
     // reconciles this path with blockprocessor.cpp (3.12).
     const uint256 blockHash = block.GetHash();
-    
+
+    // Every timestamp written to CVM state for this block comes from the block
+    // itself, never from GetTime(). See the note on m_blockTime.
+    m_blockTime = block.GetBlockTime();
+
+    // Take the gas ceiling from consensus params for this network.
+    m_maxBlockGas = chainparams.cvmMaxGasPerBlock != 0 ? chainparams.cvmMaxGasPerBlock
+                                                       : MAX_BLOCK_GAS;
+
     uint64_t blockGasUsed = 0;
     
     // Process each transaction
@@ -263,21 +282,40 @@ BlockValidationResult BlockValidator::ValidateBlock(
             continue;
         }
         
-        // Check block gas limit
+        // Check block gas limit against the consensus parameter, not a hardcoded
+        // constant. Both are 10M today, but reading chainparams means a per-network
+        // change to cvmMaxGasPerBlock actually takes effect instead of being
+        // silently ignored.
+        //
+        // Note this sums gas LIMITS, not gas used, so it is conservative - which
+        // is what a DoS bound wants. It also subsumes a per-transaction cap: a
+        // transaction declaring more than cvmMaxGasPerBlock can never fit.
         if (!CheckBlockGasLimit(blockGasUsed, txGasLimit)) {
             m_lastResult.success = false;
             m_lastResult.error = strprintf("Block gas limit exceeded: %d + %d > %d",
-                                          blockGasUsed, txGasLimit, MAX_BLOCK_GAS);
+                                          blockGasUsed, txGasLimit, m_maxBlockGas);
             LogPrint(BCLog::CVM, "BlockValidator: %s\n", m_lastResult.error);
             return m_lastResult;
         }
         
-        // Verify reputation-based gas costs
-        if (!VerifyReputationGasCosts(tx, pindex->nHeight, view)) {
-            m_lastResult.success = false;
-            m_lastResult.error = "Invalid reputation-based gas costs";
-            return m_lastResult;
-        }
+        // NOTE: the reputation-based fee check (VerifyReputationGasCosts) is
+        // deliberately NOT applied here. It is a mempool/relay policy, not a
+        // consensus rule.
+        //
+        // FeeCalculator::CalculateFee derives the required fee from the sender's
+        // reputation, the local network-load estimate, locally tracked gas
+        // subsidies and price guarantees - all node-local, mutable state. Making
+        // block validity depend on it means two honest nodes can disagree about
+        // whether the same block is valid: one computes reputation 80 (free gas,
+        // block accepted), the other 79 (fee too low, block rejected). Since CVM
+        // state is not committed to the block in any form, nothing would even
+        // detect the divergence.
+        //
+        // What remains enforced by ordinary consensus rules is the part that is
+        // actually objective: a transaction cannot pay a negative fee (outputs
+        // exceeding inputs is rejected by CheckTxInputs), the per-block gas limit
+        // above, and the per-block subsidy cap below. Relay-time fee enforcement
+        // still happens in AcceptToMemoryPool, where node-local policy belongs.
         
         // Execute transaction
         uint64_t gasUsed = 0;
@@ -397,7 +435,15 @@ bool BlockValidator::ExecuteTransaction(
 
 bool BlockValidator::CheckBlockGasLimit(uint64_t currentGasUsed, uint64_t txGasLimit) const
 {
-    return (currentGasUsed + txGasLimit) <= MAX_BLOCK_GAS;
+    // m_maxBlockGas is set from chainparams.cvmMaxGasPerBlock at the start of
+    // ValidateBlock; it falls back to MAX_BLOCK_GAS for standalone/test use where
+    // no block is being validated.
+    const uint64_t limit = m_maxBlockGas != 0 ? m_maxBlockGas : MAX_BLOCK_GAS;
+    // Guard against overflow before comparing.
+    if (txGasLimit > limit || currentGasUsed > limit - txGasLimit) {
+        return false;
+    }
+    return true;
 }
 
 bool BlockValidator::VerifyReputationGasCosts(
@@ -602,7 +648,7 @@ bool BlockValidator::DeployContract(
         
         // Update deployer's behavior metrics for HAT v2 scoring
         if (m_db) {
-            UpdateActivityMetrics(*m_db, deployer, tx.GetHash(), contractAddr);
+            UpdateActivityMetrics(*m_db, deployer, tx.GetHash(), contractAddr, m_blockTime);
         }
         
         return true;
@@ -676,7 +722,7 @@ bool BlockValidator::DeployContract(
         
         // Update deployer's behavior metrics for HAT v2 scoring
         if (m_db) {
-            UpdateActivityMetrics(*m_db, deployer, tx.GetHash(), contractAddr);
+            UpdateActivityMetrics(*m_db, deployer, tx.GetHash(), contractAddr, m_blockTime);
         }
         
         return true;
@@ -791,7 +837,7 @@ bool BlockValidator::ExecuteContractCall(
         
         // Update caller's behavior metrics for HAT v2 scoring
         if (m_db) {
-            UpdateActivityMetrics(*m_db, caller, tx.GetHash(), callData.contractAddress);
+            UpdateActivityMetrics(*m_db, caller, tx.GetHash(), callData.contractAddress, m_blockTime);
         }
         
         return true;
