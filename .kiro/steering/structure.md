@@ -1,166 +1,94 @@
+---
+inclusion: always
+---
+
 # Cascoin Core Project Structure
 
-## Root Directory Layout
+Cascoin keeps the Bitcoin Core / Litecoin Cash layout. Inherited code lives where upstream puts it. Most Cascoin-specific code sits in its own subdirectories (`src/cvm/`, `src/l2/`) or in a few top-level `src/` files. Find the existing home for a change before creating files.
 
-**Build & Configuration**:
-- `configure.ac`, `Makefile.am` - Autotools build configuration
-- `autogen.sh` - Build script generator
-- `COPYING` - MIT license
-- `README.md` - Project overview and build instructions
+## Root Directory
 
-**Documentation**:
-- `doc/` - Comprehensive documentation (build guides, developer notes, release notes)
-- `CASCOIN_WHITEPAPER.md` - Technical whitepaper
-- `CONTRIBUTING.md` - Contribution guidelines
-- `WEB_OF_TRUST.md` - Web-of-Trust documentation
+- `configure.ac`, `Makefile.am`, `autogen.sh`, `build-aux/`: Autotools build.
+- `depends/`: Cross-compilation and static dependency builds.
+- `contrib/`: Build scripts, packaging, dev tools (`contrib/valgrind.supp`).
+- `share/`: Icons and setup scripts.
+- `doc/`: Build guides, developer notes, release notes. Feature docs go in `doc/cvm/`, `doc/wot/`, `doc/l2/`, `doc/quantum/`, release notes in `doc/release-notes/`.
+- `CASCOIN_WHITEPAPER.md`, `WEB_OF_TRUST.md`, `CONTRIBUTING.md`, `README.md`, `COPYING` (MIT).
 
-## Source Code Organization (`src/`)
+## Source Layout (`src/`)
 
-**Core Blockchain**:
-- `validation.cpp/h` - Block and transaction validation
-- `chain.cpp/h` - Blockchain data structures
-- `chainparams.cpp/h` - Network parameters (mainnet/testnet/regtest)
-- `consensus/` - Consensus rules and validation
-- `primitives/` - Basic data structures (block, transaction)
+### Inherited Bitcoin core
+- Validation and chain: `validation.*`, `chain.*`, `chainparams.*`, `consensus/`, `primitives/`, `script/`, `policy/`, `txmempool.*`, `miner.*`.
+- P2P: `net.*`, `net_processing.*`, `addrman.*`, `protocol.*`.
+- Storage: `txdb.*`, `dbwrapper.*`, `coins.*`.
+- Keys and crypto: `key.*`, `pubkey.*`, `keystore.*`, `hash.*`, `crypto/`.
+- Embedded libraries: `leveldb/`, `univalue/`, `secp256k1/` (submodule). Do not modify them unless asked.
+- Platform helpers: `support/`, `compat/`.
+- Entry points: `bitcoind.cpp`, `bitcoin-cli.cpp`, `bitcoin-tx.cpp`. They build `cascoind`, `cascoin-cli` and `cascoin-tx`.
 
-**Networking & P2P**:
-- `net.cpp/h` - P2P networking layer
-- `net_processing.cpp/h` - Message processing
-- `addrman.cpp/h` - Peer address management
-- `protocol.cpp/h` - Network protocol definitions
+### Cascoin-specific code
+- `cvm/`: Cascoin Virtual Machine, Web-of-Trust, HAT v2, and their security and consensus layers. Key files:
+  - VM: `cvm.*` (engine), `opcodes.h`, `vmstate.h` (state and gas limits), `enhanced_vm.*`.
+  - EVM: `evm_engine.*`, `evmc_host.*`, `bytecode_detector.*`.
+  - Storage: `cvmdb.*` (contract LevelDB), `enhanced_storage.*`, `receipt.h`.
+  - Soft fork and activation: `softfork.*` (OP_RETURN format, `ParseCVMOpReturn`, `IsCVMSoftForkActive`), `activation.*`, `backward_compat.*`.
+  - Block integration: `blockprocessor.*`, `block_validator.*`, `consensus_validator.*`, `txbuilder.h`.
+  - Reputation and WoT: `reputation.*`, `trustgraph.*`, `trustpropagator.*`, `trustnodeid.*`, `trust_context.*`.
+  - HAT v2 and Sybil resistance: `behaviormetrics.*`, `graphanalysis.*`, `securehat.*`, `hat_consensus.*`, `walletcluster.*`, `vote_manipulation_detector.*`.
+  - Gas economics: `fee_calculator.*`, `sustainable_gas.*`, `gas_subsidy.*`, `gas_allowance.*`.
+- `l2/`: Layer-2 system (sequencers, burn-and-mint, fraud proofs, bridge, L2 tokens).
+- Hive/Labyrinth: `pow.*` (SHA256d, MinotaurX, Hive, LWMA-3), `bctdb.*` (Bee Creation Transaction records), `beenft.*` (mice/bee NFTs), `primitives/block.h` (PoW type detection).
+- `crypto/minotaurx/`: MinotaurX hash with the YesPower backend.
+- Quantum: `crypto/quantum/falcon.*` (FALCON-512), `address_quantum.*`, `quantum_registry.*`.
+- `rialto.*`: Rialto end-to-end encrypted chat. It is a messaging feature, not mining.
 
-**Storage & Database**:
-- `txdb.cpp/h` - Transaction database (LevelDB)
-- `dbwrapper.cpp/h` - Database abstraction layer
-- `coins.cpp/h` - UTXO set management
+### RPC and HTTP
+- `rpc/`: JSON-RPC handlers. Cascoin adds `cvm.cpp`, `l2.cpp`, `l2_burn.cpp` and `quantum.cpp`. Hive RPCs are in `rpc/mining.cpp`. `cvm/security_rpc.*` and `cvm/evm_rpc.*` add more commands.
+- Register new RPC groups in `rpc/register.h` (`Register*RPCCommands`).
+- `httprpc.*`, `httpserver.*`: HTTP transport.
+- `httpserver/`: Web dashboards (`cvmdashboard*`, `l2_dashboard*`, `l2_websocket.*`). The HTML is embedded in `*_html.h` headers.
 
-**Cascoin-Specific Features**:
-- `cvm/` - Cascoin Virtual Machine implementation
-  - `cvm.cpp/h` - Main VM engine with 40+ opcodes
-  - `cvmdb.cpp/h` - LevelDB contract storage interface
-  - `opcodes.h` - VM instruction set definitions
-  - `vmstate.h` - VM execution state management
-  - `contract.h` - Contract data structures
-  - `reputation.h` - Reputation system integration
-  - `trustgraph.h` - Web-of-Trust graph algorithms
-  - `behaviormetrics.h` - HAT v2 behavior analysis
-  - `graphanalysis.h` - Trust graph analysis
-  - `securehat.h` - Secure Hybrid Adaptive Trust
-  - `walletcluster.h` - Wallet clustering algorithms
-  - `txbuilder.h` - Transaction building utilities
-  - `blockprocessor.h` - Block processing integration
-- `pow.cpp/h` - Multi-algorithm proof-of-work system
-  - SHA256d, MinotaurX, and Hive mining support
-  - LWMA-3 difficulty adjustment
-  - Hive bee lifecycle management
-- `primitives/block.h` - Block header with PoW type detection
-- `crypto/minotaurx/` - MinotaurX algorithm implementation
-  - `yespower/` - YesPower hashing backend
-  - `minotaur.h` - Minotaur hash function
-- `rialto.cpp/h` - Rialto mining system
-- `beenft.cpp/h` - Bee NFT functionality for Hive mining (Note: May be updated to "mice and cheese" system in future versions)
+### Wallet and GUI
+- `wallet/`: Wallet, built with `--enable-wallet`.
+- `qt/`: Qt6 GUI, built with `--with-gui=qt6`. The Labyrinth (Hive) UI is `hivedialog.*` and `hivetablemodel.*`. NFTs are in `beenftpage.*` and `beenfttablemodel.*`, L2 is in `l2page.*`.
 
-**Wallet**:
-- `wallet/` - Wallet implementation (optional, `--enable-wallet`)
-- `keystore.cpp/h` - Key management
+## Build System Rules
 
-**RPC Interface**:
-- `rpc/` - JSON-RPC server implementation
-- `httprpc.cpp/h` - HTTP RPC transport
-- `httpserver/` - HTTP server with CVM dashboard
+- Register every new source or header in the right automake file, or it won't compile or link:
+  - Core and server code: `src/Makefile.am` (for example `cvm/cvm.h`, `l2/l2_common.h`).
+  - Unit tests: `src/Makefile.test.include`.
+  - Qt: `src/Makefile.qt.include`. Qt tests: `src/Makefile.qttest.include`.
+  - Benchmarks: `src/Makefile.bench.include`.
+- The tree is built in place. `*.o`, `moc_*.cpp`, `libbitcoin_*.a`, `src/obj/` and `src/obj-test/` are build output. Never edit or commit them, and ignore them when searching code.
+- Build outputs: `src/cascoind`, `src/cascoin-cli`, `src/cascoin-tx`, `src/qt/cascoin-qt`, `src/test/test_cascoin`, plus the `src/libbitcoin_*.a` libraries and `libbitcoinconsensus.la`.
 
-**GUI (Qt)**:
-- `qt/` - Qt6 GUI implementation (optional, `--with-gui=qt6`)
+## Tests
 
-**Utilities & Tools**:
-- `bitcoin-cli.cpp` - Command-line RPC client (→ `cascoin-cli`)
-- `bitcoin-tx.cpp` - Transaction manipulation tool (→ `cascoin-tx`)
-- `bitcoind.cpp` - Daemon main entry point (→ `cascoind`)
-
-**Cryptography & Utilities**:
-- `crypto/` - Cryptographic primitives
-- `secp256k1/` - ECDSA signature library (submodule)
-- `hash.cpp/h` - Hash functions
-- `key.cpp/h` - Private key operations
-- `pubkey.cpp/h` - Public key operations
-
-**Support Libraries**:
-- `leveldb/` - LevelDB database (embedded)
-- `univalue/` - JSON parsing library
-- `support/` - Platform compatibility helpers
-- `compat/` - Cross-platform compatibility
-
-## Testing Structure
-
-**Unit Tests**:
-- `src/test/` - C++ unit tests
-- Run with: `make check`
-
-**Functional Tests**:
-- `test/functional/` - Python integration tests
-- Run with: `test/functional/test_runner.py`
-
-**Utilities**:
-- `test/util/` - Test utilities and data
-
-## Build Artifacts
-
-**Generated Binaries**:
-- `src/cascoind` - Main daemon
-- `src/cascoin-cli` - RPC client
-- `src/cascoin-tx` - Transaction tool
-- `src/qt/cascoin-qt` - GUI wallet
-
-**Libraries**:
-- `src/libbitcoin_*.a` - Static libraries for different components
-- `src/libbitcoinconsensus.la` - Consensus library
-
-## Configuration & Dependencies
-
-**External Dependencies**:
-- `depends/` - Cross-compilation dependency system
-- `contrib/` - Build scripts, packaging, development tools
-
-**Platform-Specific**:
-- `share/` - Shared resources (icons, setup scripts)
-- `build-aux/` - Autotools auxiliary files
+- Unit tests: `src/test/*_tests.cpp` (Boost.Test). Use the existing prefix for the area: `cvm_*`, `l2_*`, `quantum_*`, `trustnodeid_*`, `bctdb_tests`. Run one suite with `src/test/test_cascoin --run_test=<suite>`, or all of them with `make check`.
+- Functional tests: `test/functional/*.py` (for example `feature_cvm_*.py`, `feature_l2*.py`, `feature_trust_activation.py`). Run them with `test/functional/test_runner.py <script>`.
+- Test utilities and data: `test/util/`.
 
 ## Naming Conventions
 
-**Executables**: Use "cascoin" prefix (cascoind, cascoin-cli, cascoin-qt)
-**Internal Code**: Often retains "bitcoin" naming for compatibility
-**Files**: Snake_case for most files, PascalCase for classes
-**Directories**: Lowercase with hyphens or underscores
+- Executables and user-facing names use the `cascoin` prefix (`cascoind`, `cascoin-cli`, `cascoin-qt`).
+- Internal code keeps the `bitcoin` naming (`libbitcoin_*`, `test_bitcoin.cpp`, `bitcoingui.*`, include guards). Do not rename it.
+- File names are lowercase, either run together or with underscores (`trustgraph.cpp`, `trust_context.cpp`). Match the naming style of nearby files. Classes use PascalCase. Inherited code uses the Bitcoin `C` prefix (`CBlock`), and newer Cascoin code often drops it (`CVMDatabase`, `TrustGraph`).
+- Mark Cascoin changes inside inherited Bitcoin files with a `// Cascoin:` comment, as the existing code does.
+- Hive code uses "bee/hive" identifiers. New user-facing text uses "mice/Labyrinth" (see the product steering file).
 
 ## Key Integration Points
 
-**CVM Integration**: 
-- OP_RETURN parsing in validation.cpp for soft-fork compatibility
-- Contract storage via LevelDB in separate `cvm/` database
-- 26 RPC commands in rpc/cvm.cpp across 6 categories
-- Gas metering and execution limits
-- Contract address generation using deployer + nonce
-- Event logging system for contract interactions
+### CVM and soft-fork handling
+- CVM data travels in OP_RETURN outputs of the form `OP_RETURN <CVM_MAGIC "CVM1"> <OpType> <Data>` (`cvm/softfork.h`). Old nodes see these as valid, unspendable outputs.
+- `validation.cpp` calls the CVM only behind `CVM::IsCVMSoftForkActive(height, consensus)`. `validation.cpp` also detects `L2BURN` OP_RETURN outputs.
+- Activation heights are fields in `Consensus::Params` (`consensus/params.h`: `cvmActivationHeight`, `cvmOpcodeV2ActivationHeight`, `l2ActivationHeight`, `quantumActivationHeight`, and others). Each one is set per network in `chainparams.cpp`. Add new consensus rules the same way: a new params field, a height for all three networks, and a height check at every enforcement site.
+- Contract addresses derive from the deployer and its nonce. Execution is gas-metered, and receipts and events are stored per transaction.
 
-**Web-of-Trust**:
-- Trust graph storage with bonded relationships
-- Personalized reputation via path-finding algorithms
-- Economic security through bond-and-slash mechanism
-- DAO dispute resolution with stake-weighted voting
-- HAT v2 scoring combining behavior, WoT, economic, and temporal factors
-- Wallet clustering for Sybil resistance
+### Web-of-Trust
+- The trust graph holds bonded edges. Reputation is personalized through path-finding from the querying address.
+- Bonds can be slashed. DAO disputes are settled by stake-weighted votes.
 
-**Soft Fork Activation**:
-- Block height-based activation (mainnet: 220,000)
-- Backward compatibility via OP_RETURN transactions
-- Old nodes see valid but unspendable outputs
-- New nodes parse and validate CVM/WoT rules
-- Feature flags in chainparams for network coordination
-
-**Database Schema**:
-- Contract storage: `contract_<addr>` → Contract metadata
-- Contract state: `contract_<addr>_storage_<key>` → Storage value
-- Trust edges: `trust_<from>_<to>` → Trust relationship
-- Reputation votes: `vote_<txhash>` → Bonded vote
-- DAO disputes: `dispute_<id>` → Dispute record
-- Generic storage: Custom keys for extensions
+### Database keys
+- `cvmdb.h` uses single-character prefixes for contract data: `C` code, `S` storage, `N` nonce, `B` balance, `L` contract list, `R` receipt, `X` block receipts, `T` contract receipts, `U`/`u` undo journal, `V`/`E` validator records.
+- Trust data (`trustgraph.cpp`) uses string prefixes: `trust_<from>_<to>`, the reverse index `trust_in_<to>_<from>`, `trust_prop_*`, `vote_<txhash>`, `dispute_<id>` and `dispute_by_vote_*`.
+- Reuse these prefixes, and don't let a new key collide with an existing one. Changing a key format requires a migration (see `trustnodeid_*` migration tests for precedent).

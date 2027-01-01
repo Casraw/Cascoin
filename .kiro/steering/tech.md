@@ -1,96 +1,50 @@
+---
+inclusion: always
+---
+
 # Cascoin Core Technology Stack
 
-## Build System
+## Language and Style
 
-**Primary Build System**: GNU Autotools (autoconf/automake)
-- `./autogen.sh` - Generate configure script
-- `./configure` - Configure build with options
-- `make` - Compile the project
-- `make check` - Run unit tests
-
-**Dependencies Management**: 
-- System libraries (recommended for Linux)
-- `depends/` system for cross-compilation and static builds
+- C++17. `configure.ac` adds `-std=c++17`, which Qt6 requires. Don't use C++20 features.
+- Format code with `clang-format` using `src/.clang-format`. Follow Bitcoin Core developer conventions for inherited code.
+- Read consensus and VM values from their named constants or `Consensus::Params` fields. Don't hardcode the numbers listed in this file, because they differ per network and can change.
+- Gas costs, gas limits, and Hive parameters are consensus-critical. Change them only through a height-gated activation (see the product steering file).
 
 ## Core Technologies
 
-**Language**: C++17 (required for Qt6 compatibility)
-**Database**: LevelDB for blockchain and contract storage
-**Networking**: Boost.Asio for P2P networking
-**Cryptography**: OpenSSL, secp256k1 for signatures
-**GUI Framework**: Qt6 (Qt5 deprecated)
-**Serialization**: Custom Bitcoin-style serialization + Protocol Buffers
+| Area | Technology |
+|---|---|
+| Build | GNU Autotools (autoconf/automake) |
+| Storage | LevelDB for chainstate, block index, and CVM contract state (`src/cvm/cvmdb.*`) |
+| P2P networking | Bitcoin Core socket layer (`net.*`, `net_processing.*`) |
+| HTTP/RPC server | libevent |
+| Cryptography | secp256k1 for ECDSA, OpenSSL, liboqs for FALCON-512 post-quantum signatures |
+| EVM support | EVMC (>= 10.0.0) and evmone (>= 0.10.0) |
+| Serialization | Bitcoin-style serialization (`serialize.h`). Protocol Buffers are used only by the Qt GUI (BIP70 payment requests). |
+| GUI | Qt6. Qt5 is deprecated, although `--with-gui` still accepts it. |
 
-## Key Libraries
+## Dependencies
 
-- **Boost**: System, filesystem, program options, thread, chrono (minimum 1.47.0)
-- **Berkeley DB 4.8**: Wallet storage (use `--with-incompatible-bdb` for newer versions)
-- **libevent**: HTTP server and networking
-- **ZMQ**: Optional message queue notifications
-- **miniupnpc**: Optional UPnP support
-- **qrencode**: Optional QR code support in GUI
+- **Boost** (minimum 1.47.0): system, filesystem, program_options, thread, chrono.
+- **Berkeley DB 4.8**: wallet storage. Pass `--with-incompatible-bdb` to build with a newer version.
+- **libevent** (with `libevent_pthreads`): required for the HTTP/RPC server.
+- **liboqs** (>= 0.10.0): post-quantum crypto. Optional; disable with `--disable-quantum`, which sets `ENABLE_QUANTUM` to 0.
+- **EVMC/evmone**: EVM bytecode execution. Optional; disable with `--disable-evmc`.
+- **ZMQ**: optional notifications (`--enable-zmq`).
+- **miniupnpc**: optional UPnP support.
+- **qrencode**: optional QR codes in the GUI (`--with-qrencode`).
 
-## Cascoin-Specific Components
+Use system packages on Linux, Homebrew plus Xcode on macOS, and the `depends/` system for Windows (cross-compiled from Linux) and for reproducible or static builds.
 
-**CVM (Cascoin Virtual Machine)**:
-- Location: `src/cvm/`
-- Register-based VM with stack operations
-- 40+ opcodes across 8 categories
-- Gas-metered execution (max 1M gas/tx, 10M gas/block)
-- LevelDB integration for contract storage
-- Soft-fork compatible via OP_RETURN transactions
-- Max contract size: 24KB
-- Max stack size: 1024 elements
+## Build Commands
 
-**Web-of-Trust System**:
-- Trust graph with bonded relationships
-- Personalized reputation calculation
-- Path-finding algorithms (max depth 3-10)
-- DAO dispute resolution
-- Economic security via bond-and-slash
-- HAT v2 (Hybrid Adaptive Trust) scoring
-
-**RPC Interface**:
-- 26 new RPC commands across 5 categories
-- CVM: contract deployment and execution
-- Reputation: voting and scoring
-- WoT: trust relationships and weighted reputation
-- HAT: behavior analysis and secure trust
-- DAO: dispute creation and voting
-
-## Mining Algorithms
-
-**SHA256d (Bitcoin-compatible)**:
-- Standard Bitcoin proof-of-work algorithm
-- Compatible with existing Bitcoin mining hardware (ASICs)
-- Uses double SHA256 hashing
-- Activated post-fork with nVersion >= 0x20000000
-
-**MinotaurX (YesPower-based)**:
-- CPU-friendly mining algorithm based on YesPower
-- Uses Minotaur hashing function with YesPower backend
-- Designed to be ASIC-resistant
-- Activated via version bits in block header
-
-**Hive Mining (Labyrinth System)**:
-- Unique "bee" creation and management system (Note: Future versions may use "mice and cheese" terminology)
-- Miners create virtual "bees" by burning CAS coins
-- Bees have lifecycle: gestation (48 blocks), maturation, lifespan (14 days)
-- Bees can mine blocks without continuous hashing power
-- Uses special nonce marker (192) to identify Hive blocks
-- Target: 1 Hive block every 2-3 regular PoW blocks
-
-**Difficulty Adjustment**:
-- **LWMA-3 Algorithm**: Modified Zawy LWMA for post-MinotaurX blocks
-- **Dark Gravity Wave**: For SHA256d blocks pre-MinotaurX
-- **Separate targets**: Each algorithm maintains independent difficulty
-- **Dynamic adjustment**: Responds quickly to hashrate changes
-
-## Common Build Commands
+The tree is built in place (see the structure steering file for build outputs).
 
 ```bash
-# Full build with GUI and wallet
 ./autogen.sh
+
+# Full build with GUI and wallet
 ./configure --with-gui=qt6 --enable-wallet --with-qrencode --enable-zmq
 make -j$(nproc)
 
@@ -98,138 +52,152 @@ make -j$(nproc)
 ./configure --with-gui=no --enable-wallet
 make -j$(nproc)
 
-# Development build with debug symbols
+# Debug build
 ./configure --enable-debug --with-gui=qt6
 make -j$(nproc)
 
-# Run tests
-make check
-test/functional/test_runner.py
-
-# Run specific unit test suite (faster than make check)
-src/test/test_cascoin --run_test=quantum_tests
-src/test/test_cascoin --run_test=crypto_tests
-
-# Clean build
 make clean
 ```
 
-## Mining Configuration
+Key configure flags:
 
-**Hive Mining Parameters**:
-- `sethiveparams` - Configure Hive mining optimization
-- `gethiveparams` - Get current Hive parameters
-- `-hivecheckdelay` - Time between Hive checks (default: 1ms)
-- `-hivecheckthreads` - Threads for bee checking (default: -2)
-- `-hiveearlyout` - Early abort on new blocks (default: true)
+- `--enable-wallet` / `--disable-wallet`: wallet support
+- `--with-gui=qt6|no`: GUI support
+- `--enable-debug`: debug symbols and checks
+- `--enable-tests` / `--disable-tests`: unit tests
+- `--enable-zmq`: ZMQ notifications
+- `--with-qrencode`: QR code support
+- `--disable-quantum`: build without liboqs
+- `--disable-evmc`: build without EVM support
+- `--enable-reduce-exports`: smaller binaries
 
-**Algorithm Selection**:
-- `-powalgo` - Choose mining algorithm (sha256d, minotaurx)
-- `getnetworkhashps` - Get network hashrate by algorithm
-- Algorithm auto-detection based on block version bits
+## Testing
 
-## Platform-Specific Notes
+The unit test binary is `src/test/test_cascoin`, not `test_bitcoin`. This is a common mistake because of the Bitcoin heritage.
 
-**Linux**: Use system packages for dependencies
-**macOS**: Use Homebrew for dependencies, requires Xcode
-**Windows**: Cross-compile from Linux using depends system
-**Cross-compilation**: Use `depends/` system for reproducible builds
+```bash
+# Unit tests (Boost.Test)
+make check                                          # all suites
+src/test/test_cascoin --run_test=quantum_tests      # one suite, faster than make check
+src/test/test_cascoin --run_test=crypto_tests --log_level=all   # verbose output
+
+# Functional tests (Python)
+test/functional/test_runner.py                                  # all
+test/functional/test_runner.py feature_cvm_integration.py       # one script
+```
+
+Prefer running the single relevant suite or script over the full test run.
 
 ## Development Tools
 
-- **clang-format**: Code formatting (config in `src/.clang-format`)
-- **ccache**: Build acceleration (auto-detected)
-- **lcov**: Code coverage analysis
-- **valgrind**: Memory debugging (suppression file: `contrib/valgrind.supp`)
+- **ccache**: detected automatically by `configure`.
+- **lcov**: code coverage.
+- **valgrind**: memory debugging with the suppression file `contrib/valgrind.supp`.
 
-## Configuration Options
+## CVM (Cascoin Virtual Machine)
 
-Key configure flags:
-- `--enable-wallet` / `--disable-wallet`: Wallet functionality
-- `--with-gui=qt6|no`: GUI support
-- `--enable-debug`: Debug build
-- `--enable-tests` / `--disable-tests`: Unit tests
-- `--enable-zmq`: ZMQ notifications
-- `--with-qrencode`: QR code support
-- `--enable-reduce-exports`: Reduce binary size
+Code lives in `src/cvm/`. It is a register-based VM with stack operations, soft-fork compatible through OP_RETURN transactions, and it stores contract state in LevelDB.
 
-## CVM Virtual Machine Capabilities
+### Limits
 
-**Instruction Set (40+ Opcodes)**:
-- **Stack Operations**: PUSH, POP, DUP, SWAP
+Defined in `src/cvm/vmstate.h` (`MAX_CONTRACT_SIZE` is also in `src/cvm/cvm.h`):
+
+| Constant | Value |
+|---|---|
+| `MAX_CODE_SIZE` / `MAX_CONTRACT_SIZE` | 24,576 bytes (24 KB) |
+| `MAX_STACK_SIZE` | 1,024 elements |
+| `MAX_GAS_PER_TX` | 1,000,000 |
+| `MAX_GAS_PER_BLOCK` | 10,000,000 |
+
+### Instruction set
+
+The VM has 40+ opcodes in 8 categories, defined in `src/cvm/opcodes.h`:
+
+- **Stack**: PUSH, POP, DUP, SWAP
 - **Arithmetic**: ADD, SUB, MUL, DIV, MOD
 - **Logical**: AND, OR, XOR, NOT
 - **Comparison**: EQ, NE, LT, GT, LE, GE
-- **Control Flow**: JUMP, JUMPI, CALL, RETURN, STOP
+- **Control flow**: JUMP, JUMPI, CALL, RETURN, STOP
 - **Storage**: SLOAD, SSTORE (persistent contract storage)
 - **Cryptographic**: SHA256, VERIFY_SIG, PUBKEY
 - **Context**: ADDRESS, BALANCE, CALLER, CALLVALUE, TIMESTAMP, BLOCKHASH, BLOCKHEIGHT, GAS
 
-**Gas Costs**:
-- Base operations: 1-10 gas
-- Storage read: 200 gas
-- Storage write: 5,000 gas
-- Cryptographic operations: 60-3,000 gas
-- Contract calls: 700 gas
+### Gas costs
 
-**Limits**:
-- Max contract size: 24KB
-- Max stack size: 1,024 elements
-- Max gas per transaction: 1,000,000
-- Max gas per block: 10,000,000
+Defined in the `GasCost` struct in `src/cvm/opcodes.h`. Look costs up through `GetOpCodeGasCost()` instead of repeating the values.
 
-## RPC Commands (26 Total)
+| Operation | Gas |
+|---|---|
+| Base operations (`BASE` to `HIGH`) | 1-10 |
+| `JUMP` / `JUMPI` | 8 / 10 |
+| `SLOAD` (storage read) | 200 |
+| `SSTORE` (storage write) | 5,000 |
+| `BALANCE` | 400 |
+| `LOG` | 375 |
+| `CALL`, `EXTCODE` | 700 |
+| `SHA256` | 60 |
+| `VERIFY_SIG` | 60 for ECDSA, 3,000 for FALCON-512 (auto-detect defaults to 3,000) |
 
-**CVM Category (4 commands)**:
-- `deploycontract` - Prepare contract deployment
-- `callcontract` - Prepare contract call
-- `getcontractinfo` - Query contract metadata
-- `sendcvmcontract` - Broadcast contract deployment
+## Web-of-Trust System
 
-**Reputation Category (4 commands)**:
-- `getreputation` - Get reputation score for address
-- `votereputation` - Cast reputation vote (off-chain)
-- `sendcvmvote` - Broadcast reputation vote transaction
-- `listreputations` - List addresses with reputation scores
+- Trust graph of bonded relationships with personalized reputation.
+- Path-finding with a maximum depth of 3-10.
+- DAO dispute resolution with bond-and-slash economic security.
+- HAT v2 (Hybrid Adaptive Trust) scoring.
 
-**Web-of-Trust Category (6 commands)**:
-- `addtrust` - Add trust relationship (off-chain)
-- `getweightedreputation` - Get personalized reputation via trust paths
-- `gettrustgraphstats` - Get WoT graph statistics
-- `listtrustrelations` - List all trust relationships
-- `sendtrustrelation` - Broadcast trust relationship transaction
-- `sendbondedvote` - Broadcast bonded reputation vote
+## Cascoin RPC Commands
 
-**HAT v2 Category (4 commands)**:
-- `getbehaviormetrics` - Get behavior analysis for address
-- `getgraphmetrics` - Get graph analysis metrics
-- `getsecuretrust` - Get secure HAT v2 trust score
-- `gettrustbreakdown` - Get detailed trust calculation breakdown
+Most handlers are in `src/rpc/cvm.cpp`. Hive and mining RPCs are in `src/rpc/mining.cpp`. When adding an RPC that takes non-string parameters, also register it in the `vRPCConvertParams` table in `src/rpc/client.cpp`.
 
-**Wallet Clustering Category (3 commands)**:
-- `buildwalletclusters` - Analyze blockchain for wallet clusters
-- `getwalletcluster` - Get addresses in same wallet cluster
-- `geteffectivetrust` - Get trust score considering clustering
+| Category | Commands |
+|---|---|
+| CVM | `deploycontract` (prepare deployment), `callcontract` (prepare call), `getcontractinfo`, `sendcvmcontract` (broadcast deployment) |
+| Reputation | `getreputation`, `votereputation` (off-chain), `sendcvmvote` (broadcast vote), `listreputations` |
+| Web-of-Trust | `addtrust` (off-chain), `getweightedreputation` (via trust paths), `gettrustgraphstats`, `listtrustrelations`, `sendtrustrelation` (broadcast), `sendbondedvote` (broadcast bonded vote) |
+| HAT v2 | `getbehaviormetrics`, `getgraphmetrics`, `getsecuretrust`, `gettrustbreakdown` |
+| Wallet clustering | `buildwalletclusters`, `getwalletcluster`, `geteffectivetrust` (trust adjusted for clustering) |
+| DAO | `createdispute` (challenge a bonded vote), `listdisputes`, `getdispute`, `votedispute` |
+| Graph analysis | `detectclusters` (suspicious clusters in the trust graph) |
 
-**DAO Category (4 commands)**:
-- `createdispute` - Challenge a bonded vote
-- `listdisputes` - List DAO disputes
-- `getdispute` - Get dispute details
-- `votedispute` - Vote on dispute as DAO member
+## Mining Algorithms
 
-**Additional Commands**:
-- `detectclusters` - Detect suspicious clusters in trust graph
+Block target spacing is 2.5 minutes (`nPowTargetSpacing`). Each algorithm keeps its own difficulty target.
 
+### SHA256d
 
-## Testing
+- Standard Bitcoin double-SHA256 proof of work, compatible with Bitcoin ASICs.
+- Active post-fork for blocks with `nVersion >= 0x20000000`.
 
-**Unit Test Binary**: `src/test/test_cascoin` (NOT test_bitcoin)
-- Run all tests: `src/test/test_cascoin`
-- Run specific suite: `src/test/test_cascoin --run_test=quantum_tests`
-- Run with verbose output: `src/test/test_cascoin --log_level=all`
+### MinotaurX
 
-**Functional Tests**: `test/functional/test_runner.py`
-- Run all: `test/functional/test_runner.py`
-- Run specific: `test/functional/test_runner.py feature_cvm.py`
+- CPU-friendly, ASIC-resistant hash built on a YesPower backend (`src/crypto/minotaurx/`).
+- Selected through version bits in the block header.
 
-**IMPORTANT**: The test binary is named `test_cascoin`, not `test_bitcoin`. This is a common mistake due to the Bitcoin codebase heritage.
+### Hive mining (Labyrinth)
+
+- Miners burn CAS to create virtual miners. Internal code calls them "bees"; new user-facing text calls them "mice" (see the product steering file).
+- Bees mine blocks without continuous hashing power.
+- Lifecycle parameters come from `Consensus::Params` in `src/chainparams.cpp`:
+  - `beeGestationBlocks`: 1,152 blocks (`48*24`) on mainnet, 40 on testnet.
+  - `beeLifespanBlocks`: 16,128 blocks (`48*24*14`) after maturation.
+- `hiveNonceMarker` (192) identifies Hive blocks.
+- `hiveBlockSpacingTarget` is 2 (target: 1 in 2 blocks is a Hive block). `hiveBlockSpacingTargetTypical` is 3 (observed: 1 in 3).
+
+### Difficulty adjustment (`src/pow.cpp`)
+
+- **LWMA-3** (modified Zawy LWMA, `GetNextWorkRequiredLWMA`): per-algorithm difficulty after MinotaurX activation.
+- **Dark Gravity Wave v3** (`DarkGravityWave`): SHA256d blocks before MinotaurX. It skips Hive blocks.
+- **Hive difficulty**: calculated separately by `GetNextHiveWorkRequired`.
+
+## Mining Configuration
+
+| Option / RPC | Purpose | Default |
+|---|---|---|
+| `sethiveparams` / `gethiveparams` | Set or read Hive mining tuning | |
+| `-hivecheckdelay=<ms>` | Delay between Hive checks | 1 ms |
+| `-hivecheckthreads=<n>` | Threads for bee checking (-1 = all cores, -2 = all but one) | -2 |
+| `-hiveearlyout` | Abort a Hive check early when a new block arrives | true |
+| `-powalgo=sha256d\|minotaurx` | Default algorithm for `getblocktemplate` | `DEFAULT_POW_TYPE` |
+| `getnetworkhashps` | Network hashrate per algorithm | |
+
+Defaults are in `src/miner.h` (`DEFAULT_HIVE_*`) and registered in `src/init.cpp`.

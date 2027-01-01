@@ -1,27 +1,45 @@
+---
+inclusion: always
+---
+
 # Cascoin Core Product Overview
 
-Cascoin is a cryptocurrency fork of Litecoin Cash that extends Bitcoin/Litecoin architecture with two major innovations:
+Cascoin is a cryptocurrency forked from Litecoin Cash, built on the Bitcoin/Litecoin codebase. It adds two main features on top of standard Bitcoin behavior: the Cascoin Virtual Machine (CVM) for smart contracts and a Web-of-Trust (WoT) reputation system. Treat everything not covered below as inherited Bitcoin Core behavior and follow upstream conventions for it.
 
 ## Core Features
 
-**Cascoin Virtual Machine (CVM)**: A register-based virtual machine for smart contract execution, integrated via soft fork for backward compatibility. Features 40+ opcodes across 8 categories (stack, arithmetic, logical, comparison, control flow, storage, cryptographic, context), gas metering (max 1M gas/tx), and persistent storage via LevelDB. Contracts are deployed via OP_RETURN transactions, making them invisible to old nodes.
+### Cascoin Virtual Machine (CVM)
+- Register-based VM for smart contracts with 40+ opcodes in 8 categories: stack, arithmetic, logical, comparison, control flow, storage, cryptographic, context.
+- Gas-metered: max 1M gas per transaction, 10M gas per block (`src/cvm/vmstate.h`).
+- Contract state is persisted in a separate LevelDB database (`src/cvm/cvmdb.*`).
+- Contracts are deployed and called through OP_RETURN transactions, so old nodes see them as valid, unspendable outputs.
+- EVM bytecode is also supported via evmone (`src/cvm/evm_engine.*`, `bytecode_detector.*`).
 
-**Web-of-Trust Reputation System**: A personalized reputation framework where trust is established through graph relationships, economically secured through bonding, and governed by decentralized arbitration (DAO).
+### Web-of-Trust Reputation
+- Reputation is personalized: a score depends on the trust graph as seen from the querying address.
+- Trust edges and votes are economically secured by bonds that can be slashed.
+- Disputes are resolved by a DAO with stake-weighted voting.
+- HAT v2 (Hybrid Adaptive Trust) combines behavior, WoT, economic, and temporal factors; wallet clustering provides Sybil resistance.
 
 ## Mining & Consensus
 
-- **Multi-Algorithm Mining**: SHA256d (Bitcoin-compatible), MinotaurX (YesPower-based), and Hive Mining (Labyrinth proof system)
-- **Hive Mining**: Unique "bee" system where miners create virtual bees that can mine blocks without continuous hashing (Note: Future versions may transition to "mice and cheese" terminology)
-- **2.5 minute block time** with dynamic difficulty adjustment (LWMA-3 algorithm)
-- **Backward compatibility** with Bitcoin mining infrastructure for SHA256d
-- **Hybrid consensus** combining traditional PoW with innovative Hive system
+- **Multi-algorithm PoW**: SHA256d (Bitcoin ASIC-compatible), MinotaurX (YesPower-based, CPU-friendly), and Hive mining. Each algorithm has its own difficulty target.
+- **Hive mining (Labyrinth)**: miners burn CAS to create virtual miners that can win blocks without continuous hashing.
+- **Block time**: 2.5 minutes, with LWMA-3 difficulty adjustment.
+- **Hybrid consensus**: regular PoW blocks and Hive blocks coexist on one chain.
 
-## Key Differentiators
+### Hive Terminology
+The product is moving from "bee" to "mice" terminology, and the two coexist:
+- User-facing strings and newer RPCs use "mice" (e.g. `createmice`, `miceavailable`, `micenftlist`) and "Labyrinth" for the Hive UI.
+- Internal code and older RPCs still use "bee"/"hive" (e.g. `beenft.cpp`, `getbeecost`, `gethiveinfo`).
+- Do not rename existing identifiers or RPCs without being asked. Keep RPC names stable for backward compatibility. Use "mice" in new user-facing text.
 
-- **Soft Fork Integration**: CVM/WoT features activate without chain splits using OP_RETURN transactions
-- **Economic Security**: Bond-and-slash mechanism prevents spam and malicious behavior
-- **Personalized Trust**: Reputation scores are context-aware based on individual trust networks
-- **Backward Compatibility**: Old nodes continue to work without upgrades
+## Product Principles
+
+- **Soft forks only**: new consensus features activate by block height (`consensus.*ActivationHeight` in `chainparams.cpp`) and must not split the chain for old nodes. CVM activates at height 220,000 on mainnet, 500 on testnet, and 0 on regtest.
+- **Backward compatibility**: old nodes must keep validating the chain without upgrading. Encode new data in OP_RETURN outputs or witness versions that old nodes treat as valid.
+- **Gate new rules**: enforce every new consensus rule only at or above its activation height, and set a height for mainnet, testnet, and regtest.
+- **Economic security**: bond-and-slash is the default defense against spam and malicious behavior in reputation features.
 
 ## Target Use Cases
 
