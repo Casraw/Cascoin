@@ -704,7 +704,16 @@ static bool AcceptToMemoryPoolWorker(const CChainParams& chainparams, CTxMemPool
         if (tx.HasWitness() && fRequireStandard && !IsWitnessStandard(tx, view))
             return state.DoS(0, false, REJECT_NONSTANDARD, "bad-witness-nonstandard", true);
 
-        int64_t nSigOpsCost = GetTransactionSigOpCost(tx, view, STANDARD_SCRIPT_VERIFY_FLAGS);
+        // Cascoin: Quantum activation for this mempool acceptance. The same value
+        // gates SCRIPT_VERIFY_QUANTUM for sigop counting here and for script
+        // verification below, so a witness v2 input is costed (1 sigop) exactly
+        // when it is verified as FALCON-512. Counting with the flag missing would
+        // store 0 in the mempool entry while ConnectBlock counts 1, and the block
+        // assembler, which sums the mempool entries' costs, could then build a
+        // block that exceeds MAX_BLOCK_SIGOPS_COST.
+        const bool fQuantumActive = chainActive.Height() >= chainparams.GetConsensus().quantumActivationHeight;
+
+        int64_t nSigOpsCost = GetTransactionSigOpCost(tx, view, STANDARD_SCRIPT_VERIFY_FLAGS | (fQuantumActive ? SCRIPT_VERIFY_QUANTUM : 0));
 
         // nModifiedFees includes any fee deltas from PrioritiseTransaction
         CAmount nModifiedFees = nFees;
@@ -967,7 +976,7 @@ static bool AcceptToMemoryPoolWorker(const CChainParams& chainparams, CTxMemPool
 
         // Cascoin: Add SCRIPT_VERIFY_QUANTUM flag if quantum features are active
         // This allows quantum transactions to be accepted into the mempool after activation
-        if (chainActive.Height() >= chainparams.GetConsensus().quantumActivationHeight) {
+        if (fQuantumActive) {
             scriptVerifyFlags |= SCRIPT_VERIFY_QUANTUM;
         }
 

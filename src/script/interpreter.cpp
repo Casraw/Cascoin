@@ -1836,26 +1836,24 @@ size_t static WitnessSigOps(int witversion, const std::vector<unsigned char>& wi
         }
     }
 
-    // Cascoin: witness version 2 (post-quantum FALCON-512) deliberately
-    // contributes 0 to the sigop budget, and that is a considered decision rather
-    // than an omission:
+    // Cascoin: witness version 2 (post-quantum FALCON-512). Every witness shape
+    // VerifyWitnessV2Quantum() accepts - the 1-item registry form (marker 0x51
+    // registration / 0x52 reference) and the 2-item [sig, pubkey] form - performs
+    // exactly one FALCON-512 verification, so the input costs 1 sigop, the same
+    // as a P2WPKH input. As for P2WPKH, the count depends only on the program,
+    // not on the witness contents.
     //
-    //  - Block weight already bounds the work. A self-contained quantum input
-    //    carries ~1563 witness bytes (~1731 weight units including its non-witness
-    //    part), so MAX_BLOCK_WEIGHT caps a block at roughly 2300 FALCON
-    //    verifications; the compact registry form (~863 weight) caps it near 4600.
-    //    At liboqs FALCON-512 verification speeds that is well under the worst
-    //    case the 80,000-sigop budget permits for ECDSA, and script checks are
-    //    parallelised across -par threads on top of that.
-    //  - Assigning a non-zero cost would be a consensus tightening. Testnet is
-    //    already past quantumActivationHeight, so any block there containing a
-    //    witness v2 input would be retroactively invalidated and stall every
-    //    upgraded node - the same failure mode already documented for the CVM
-    //    subsidy cap in chainparams.cpp.
-    //
-    // If measurements later justify explicit costing, it needs its own activation
-    // height, not a silent change here.
-    //
+    // The cost applies only under SCRIPT_VERIFY_QUANTUM (set from
+    // quantumActivationHeight, see GetBlockScriptFlags) and only for 32-byte
+    // programs. Without the flag, or for any other v2 program length,
+    // VerifyWitnessProgram() treats the input as an unknown witness version
+    // (anyone-can-spend), and it costs 0 sigops like every other unknown
+    // version. That keeps the rule a soft fork: nothing changes for blocks below
+    // the activation height.
+    if (witversion == 2 && witprogram.size() == 32 && (flags & SCRIPT_VERIFY_QUANTUM)) {
+        return 1;
+    }
+
     // Future flags may be implemented here.
     return 0;
 }

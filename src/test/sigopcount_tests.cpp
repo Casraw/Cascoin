@@ -229,4 +229,53 @@ BOOST_AUTO_TEST_CASE(GetTxSigOpCost)
     }
 }
 
+// Cascoin: witness v2 (post-quantum FALCON-512) inputs cost 1 sigop once
+// SCRIPT_VERIFY_QUANTUM is set, for every witness form VerifyWitnessV2Quantum()
+// accepts, and 0 otherwise (unknown witness version before activation).
+BOOST_AUTO_TEST_CASE(GetTxSigOpCostWitnessV2Quantum)
+{
+    CMutableTransaction creationTx;
+    CMutableTransaction spendingTx;
+    CCoinsView coinsDummy;
+    CCoinsViewCache coins(&coinsDummy);
+
+    const int flags = SCRIPT_VERIFY_WITNESS | SCRIPT_VERIFY_P2SH;
+    const int quantumFlags = flags | SCRIPT_VERIFY_QUANTUM;
+
+    // Dummy witness items: sigop counting only looks at the shape, not validity.
+    const std::vector<unsigned char> sig(666, 0x01);
+    const std::vector<unsigned char> pubkey(CPubKey::QUANTUM_PUBLIC_KEY_SIZE, 0x02);
+
+    // 1-item registry form, registration marker: [0x51 | pubkey | sig]
+    CScriptWitness registration;
+    registration.stack.emplace_back(1, 0x51);
+    registration.stack[0].insert(registration.stack[0].end(), pubkey.begin(), pubkey.end());
+    registration.stack[0].insert(registration.stack[0].end(), sig.begin(), sig.end());
+
+    // 1-item registry form, reference marker: [0x52 | 32-byte hash | sig]
+    CScriptWitness reference;
+    reference.stack.emplace_back(1, 0x52);
+    reference.stack[0].insert(reference.stack[0].end(), 32, 0x03);
+    reference.stack[0].insert(reference.stack[0].end(), sig.begin(), sig.end());
+
+    // 2-item form: [sig, pubkey]
+    CScriptWitness twoItem;
+    twoItem.stack.push_back(sig);
+    twoItem.stack.push_back(pubkey);
+
+    const CScript v2Program32 = CScript() << OP_2 << std::vector<unsigned char>(32, 0x04);
+    const CScript v2Program20 = CScript() << OP_2 << std::vector<unsigned char>(20, 0x04);
+
+    for (const CScriptWitness* witness : {&registration, &reference, &twoItem}) {
+        BuildTxs(spendingTx, coins, creationTx, v2Program32, CScript(), *witness);
+        BOOST_CHECK_EQUAL(GetTransactionSigOpCost(CTransaction(spendingTx), coins, quantumFlags), 1);
+        BOOST_CHECK_EQUAL(GetTransactionSigOpCost(CTransaction(spendingTx), coins, flags), 0);
+
+        // A v2 program that is not 32 bytes stays an unknown witness program.
+        BuildTxs(spendingTx, coins, creationTx, v2Program20, CScript(), *witness);
+        BOOST_CHECK_EQUAL(GetTransactionSigOpCost(CTransaction(spendingTx), coins, quantumFlags), 0);
+        BOOST_CHECK_EQUAL(GetTransactionSigOpCost(CTransaction(spendingTx), coins, flags), 0);
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
