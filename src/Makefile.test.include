@@ -59,6 +59,7 @@ BITCOIN_TESTS =\
   test/cvm_trust_context_tests.cpp \
   test/cvm_dashboard_contracts_tests.cpp \
   test/cvm_fuzz_property_tests.cpp \
+  test/mousenft_tests.cpp \
   test/arith_uint256_tests.cpp \
   test/scriptnum10.h \
   test/addrman_tests.cpp \

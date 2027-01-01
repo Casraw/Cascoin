@@ -132,3 +132,8 @@ mine-testnet.sh
 .agents/
 .kiro/*
 !.kiro/steering/
+
+# Editor backups and local release bundles
+*~
+cascoin-linux-distribution/
+

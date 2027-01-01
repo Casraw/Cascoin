@@ -13,8 +13,8 @@
 class BitcoinGUI;
 class ClientModel;
 class OverviewPage;
-class HiveDialog;     // Cascoin: Hive page
-class BeeNFTPage;     // Cascoin: Bee NFT page
+class LabyrinthDialog;     // Cascoin: Labyrinth page
+class MouseNFTPage;     // Cascoin: Mouse NFT page
 class L2Page;         // Cascoin: L2 page
 class PlatformStyle;
 class ReceiveCoinsDialog;
@@ -65,8 +65,8 @@ private:
     WalletModel *walletModel;
 
     OverviewPage *overviewPage;
-    HiveDialog *hivePage;     // Cascoin: Hive page
-    BeeNFTPage *beeNFTPage;   // Cascoin: Bee NFT page
+    LabyrinthDialog *labyrinthPage;     // Cascoin: Labyrinth page
+    MouseNFTPage *mouseNFTPage;   // Cascoin: Mouse NFT page
     L2Page *l2Page;           // Cascoin: L2 page
     QWidget *transactionsPage;
     ReceiveCoinsDialog *receiveCoinsPage;
@@ -89,11 +89,11 @@ public Q_SLOTS:
     /** Switch to send coins page */
     void gotoSendCoinsPage(QString addr = "");
 
-    // Cascoin: Hive: Switch to hive page
-    void gotoHivePage();
+    // Cascoin: Labyrinth: Switch to labyrinth page
+    void gotoLabyrinthPage();
     
-    // Cascoin: Bee NFT: Switch to bee NFT page
-    void gotoBeeNFTPage();
+    // Cascoin: Mouse NFT: Switch to mouse NFT page
+    void gotoMouseNFTPage();
 
     // Cascoin: L2: Switch to L2 page
     void gotoL2Page();
@@ -117,8 +117,8 @@ public Q_SLOTS:
     /** Ask for passphrase to unlock wallet temporarily */
     void unlockWallet();
 	
-	// Cascoin: Hive: Unlock wallet just for hive
-	void unlockWalletHive();
+	// Cascoin: Labyrinth: Unlock wallet just for labyrinth
+	void unlockWalletLabyrinth();
 
     // Cascoin: Key import helper
     void importPrivateKey();

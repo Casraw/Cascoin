@@ -37,20 +37,20 @@ Cascoin keeps the Bitcoin Core / Litecoin Cash layout. Inherited code lives wher
   - HAT v2 and Sybil resistance: `behaviormetrics.*`, `graphanalysis.*`, `securehat.*`, `hat_consensus.*`, `walletcluster.*`, `vote_manipulation_detector.*`.
   - Gas economics: `fee_calculator.*`, `sustainable_gas.*`, `gas_subsidy.*`, `gas_allowance.*`.
 - `l2/`: Layer-2 system (sequencers, burn-and-mint, fraud proofs, bridge, L2 tokens).
-- Hive/Labyrinth: `pow.*` (SHA256d, MinotaurX, Hive, LWMA-3), `bctdb.*` (Bee Creation Transaction records), `beenft.*` (mice/bee NFTs), `primitives/block.h` (PoW type detection).
+- Labyrinth (formerly Hive): `pow.*` (SHA256d, MinotaurX, Labyrinth, LWMA-3), `bctdb.*` (Mouse Creation Transaction records), `mousenft.*` (mice NFTs), `primitives/block.h` (PoW type detection).
 - `crypto/minotaurx/`: MinotaurX hash with the YesPower backend.
 - Quantum: `crypto/quantum/falcon.*` (FALCON-512), `address_quantum.*`, `quantum_registry.*`.
 - `rialto.*`: Rialto end-to-end encrypted chat. It is a messaging feature, not mining.
 
 ### RPC and HTTP
-- `rpc/`: JSON-RPC handlers. Cascoin adds `cvm.cpp`, `l2.cpp`, `l2_burn.cpp` and `quantum.cpp`. Hive RPCs are in `rpc/mining.cpp`. `cvm/security_rpc.*` and `cvm/evm_rpc.*` add more commands.
+- `rpc/`: JSON-RPC handlers. Cascoin adds `cvm.cpp`, `l2.cpp`, `l2_burn.cpp` and `quantum.cpp`. Labyrinth RPCs are in `rpc/mining.cpp`. `cvm/security_rpc.*` and `cvm/evm_rpc.*` add more commands.
 - Register new RPC groups in `rpc/register.h` (`Register*RPCCommands`).
 - `httprpc.*`, `httpserver.*`: HTTP transport.
 - `httpserver/`: Web dashboards (`cvmdashboard*`, `l2_dashboard*`, `l2_websocket.*`). The HTML is embedded in `*_html.h` headers.
 
 ### Wallet and GUI
 - `wallet/`: Wallet, built with `--enable-wallet`.
-- `qt/`: Qt6 GUI, built with `--with-gui=qt6`. The Labyrinth (Hive) UI is `hivedialog.*` and `hivetablemodel.*`. NFTs are in `beenftpage.*` and `beenfttablemodel.*`, L2 is in `l2page.*`.
+- `qt/`: Qt6 GUI, built with `--with-gui=qt6`. The Labyrinth UI is `labyrinthdialog.*` and `labyrinthtablemodel.*`. NFTs are in `mousenftpage.*` and `mousenfttablemodel.*`, L2 is in `l2page.*`.
 
 ## Build System Rules
 
@@ -74,7 +74,7 @@ Cascoin keeps the Bitcoin Core / Litecoin Cash layout. Inherited code lives wher
 - Internal code keeps the `bitcoin` naming (`libbitcoin_*`, `test_bitcoin.cpp`, `bitcoingui.*`, include guards). Do not rename it.
 - File names are lowercase, either run together or with underscores (`trustgraph.cpp`, `trust_context.cpp`). Match the naming style of nearby files. Classes use PascalCase. Inherited code uses the Bitcoin `C` prefix (`CBlock`), and newer Cascoin code often drops it (`CVMDatabase`, `TrustGraph`).
 - Mark Cascoin changes inside inherited Bitcoin files with a `// Cascoin:` comment, as the existing code does.
-- Hive code uses "bee/hive" identifiers. New user-facing text uses "mice/Labyrinth" (see the product steering file).
+- Labyrinth code uses "mouse/cheese/labyrinth" identifiers (see the product steering file).
 
 ## Key Integration Points
 

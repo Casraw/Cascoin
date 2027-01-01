@@ -11,8 +11,8 @@
 #include <qt/guiutil.h>
 #include <qt/optionsmodel.h>
 #include <qt/overviewpage.h>
-#include <qt/hivedialog.h>      // Cascoin: Hive page
-#include <qt/beenftpage.h>      // Cascoin: Bee NFT page
+#include <qt/labyrinthdialog.h>      // Cascoin: Labyrinth page
+#include <qt/mousenftpage.h>      // Cascoin: Mouse NFT page
 #include <qt/l2page.h>          // Cascoin: L2 page
 #include <qt/platformstyle.h>
 #include <qt/receivecoinsdialog.h>
@@ -46,8 +46,8 @@ WalletView::WalletView(const PlatformStyle *_platformStyle, QWidget *parent):
 {
     // Create tabs
     overviewPage = new OverviewPage(platformStyle);
-    hivePage = new HiveDialog(platformStyle); // Cascoin: Hive page
-    beeNFTPage = new BeeNFTPage(platformStyle); // Cascoin: Bee NFT page
+    labyrinthPage = new LabyrinthDialog(platformStyle); // Cascoin: Labyrinth page
+    mouseNFTPage = new MouseNFTPage(platformStyle); // Cascoin: Mouse NFT page
     l2Page = new L2Page(platformStyle); // Cascoin: L2 page
 
     transactionsPage = new QWidget(this);
@@ -75,8 +75,8 @@ WalletView::WalletView(const PlatformStyle *_platformStyle, QWidget *parent):
     addWidget(transactionsPage);
     addWidget(receiveCoinsPage);
     addWidget(sendCoinsPage);
-    addWidget(hivePage);   // Cascoin: Hive page
-    addWidget(beeNFTPage); // Cascoin: Bee NFT page
+    addWidget(labyrinthPage);   // Cascoin: Labyrinth page
+    addWidget(mouseNFTPage); // Cascoin: Mouse NFT page
     addWidget(l2Page);     // Cascoin: L2 page
 
     // Clicking on a transaction on the overview pre-selects the transaction on the transaction history page
@@ -106,8 +106,8 @@ void WalletView::setBitcoinGUI(BitcoinGUI *gui)
         // Clicking on a transaction on the overview page simply sends you to transaction history page
         connect(overviewPage, SIGNAL(transactionClicked(QModelIndex)), gui, SLOT(gotoHistoryPage()));
 
-        // Cascoin: Hive: Go to hive page if bee button on overview clicked
-        connect(overviewPage, SIGNAL(beeButtonClicked()), gui, SLOT(gotoHivePage()));
+        // Cascoin: Labyrinth: Go to labyrinth page if mouse button on overview clicked
+        connect(overviewPage, SIGNAL(mouseButtonClicked()), gui, SLOT(gotoLabyrinthPage()));
 
         // Receive and report messages
         connect(this, SIGNAL(message(QString,QString,unsigned int)), gui, SLOT(message(QString,QString,unsigned int)));
@@ -121,8 +121,8 @@ void WalletView::setBitcoinGUI(BitcoinGUI *gui)
         // Connect HD enabled state signal 
         connect(this, SIGNAL(hdEnabledStatusChanged(int)), gui, SLOT(setHDStatus(int)));
 
-        // Cascoin: Hive: Connect hive status update signal
-        connect(hivePage, SIGNAL(hiveStatusIconChanged(QString, QString)), gui, SLOT(updateHiveStatusIcon(QString, QString)));
+        // Cascoin: Labyrinth: Connect labyrinth status update signal
+        connect(labyrinthPage, SIGNAL(labyrinthStatusIconChanged(QString, QString)), gui, SLOT(updateLabyrinthStatusIcon(QString, QString)));
     }
 }
 
@@ -132,7 +132,7 @@ void WalletView::setClientModel(ClientModel *_clientModel)
 
     overviewPage->setClientModel(_clientModel);
     sendCoinsPage->setClientModel(_clientModel);
-    hivePage->setClientModel(_clientModel); // Cascoin: Hive page
+    labyrinthPage->setClientModel(_clientModel); // Cascoin: Labyrinth page
     l2Page->setClientModel(_clientModel);   // Cascoin: L2 page
 }
 
@@ -143,8 +143,8 @@ void WalletView::setWalletModel(WalletModel *_walletModel)
     // Put transaction list in tabs
     transactionView->setModel(_walletModel);
     overviewPage->setWalletModel(_walletModel);
-    hivePage->setModel(_walletModel);         // Cascoin: Hive page
-    beeNFTPage->setModel(_walletModel);       // Cascoin: Bee NFT page
+    labyrinthPage->setModel(_walletModel);         // Cascoin: Labyrinth page
+    mouseNFTPage->setModel(_walletModel);       // Cascoin: Mouse NFT page
     l2Page->setWalletModel(_walletModel);     // Cascoin: L2 page
     receiveCoinsPage->setModel(_walletModel);
     sendCoinsPage->setModel(_walletModel);
@@ -170,8 +170,8 @@ void WalletView::setWalletModel(WalletModel *_walletModel)
         // Ask for passphrase if needed
         connect(_walletModel, SIGNAL(requireUnlock()), this, SLOT(unlockWallet()));
 		
-		// Cascoin: Hive: Ask for passphrase if needed hive only
-        connect(_walletModel, SIGNAL(requireUnlockHive()), this, SLOT(unlockWalletHive()));
+		// Cascoin: Labyrinth: Ask for passphrase if needed labyrinth only
+        connect(_walletModel, SIGNAL(requireUnlockLabyrinth()), this, SLOT(unlockWalletLabyrinth()));
 
         // Show progress dialog
         connect(_walletModel, SIGNAL(showProgress(QString,int)), this, SLOT(showProgress(QString,int)));
@@ -211,20 +211,20 @@ void WalletView::gotoOverviewPage()
     setCurrentWidget(overviewPage);
 }
 
-// Cascoin: Hive page
-void WalletView::gotoHivePage()
+// Cascoin: Labyrinth page
+void WalletView::gotoLabyrinthPage()
 {
-    setCurrentWidget(hivePage);
+    setCurrentWidget(labyrinthPage);
     // Defer updateData() to allow the UI to render first, preventing perceived lag
-    QTimer::singleShot(50, hivePage, [this]() {
-        hivePage->updateData();
+    QTimer::singleShot(50, labyrinthPage, [this]() {
+        labyrinthPage->updateData();
     });
 }
 
-// Cascoin: Bee NFT page
-void WalletView::gotoBeeNFTPage()
+// Cascoin: Mouse NFT page
+void WalletView::gotoMouseNFTPage()
 {
-    setCurrentWidget(beeNFTPage);
+    setCurrentWidget(mouseNFTPage);
 }
 
 // Cascoin: L2 page
@@ -341,15 +341,15 @@ void WalletView::unlockWallet()
     }
 }
 
-// Cascoin: Hive: Unlock wallet just for hive
-void WalletView::unlockWalletHive()
+// Cascoin: Labyrinth: Unlock wallet just for labyrinth
+void WalletView::unlockWalletLabyrinth()
 {
     if(!walletModel)
         return;
     // Unlock wallet when requested by wallet model
     if (walletModel->getEncryptionStatus() == WalletModel::Locked)
     {
-        AskPassphraseDialog dlg(AskPassphraseDialog::UnlockHiveMining, this);
+        AskPassphraseDialog dlg(AskPassphraseDialog::UnlockLabyrinthMining, this);
         dlg.setModel(walletModel);
         dlg.exec();
     }

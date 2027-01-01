@@ -23,15 +23,16 @@ Cascoin is a cryptocurrency forked from Litecoin Cash, built on the Bitcoin/Lite
 
 ## Mining & Consensus
 
-- **Multi-algorithm PoW**: SHA256d (Bitcoin ASIC-compatible), MinotaurX (YesPower-based, CPU-friendly), and Hive mining. Each algorithm has its own difficulty target.
-- **Hive mining (Labyrinth)**: miners burn CAS to create virtual miners that can win blocks without continuous hashing.
+- **Multi-algorithm PoW**: SHA256d (Bitcoin ASIC-compatible), MinotaurX (YesPower-based, CPU-friendly), and Labyrinth (Hive) mining. Each algorithm has its own difficulty target.
+- **Labyrinth mining (formerly Hive)**: miners burn CAS to create virtual miners that can win blocks without continuous hashing.
 - **Block time**: 2.5 minutes, with LWMA-3 difficulty adjustment.
-- **Hybrid consensus**: regular PoW blocks and Hive blocks coexist on one chain.
+- **Hybrid consensus**: regular PoW blocks and Labyrinth blocks coexist on one chain.
 
-### Hive Terminology
-The product is moving from "bee" to "mice" terminology, and the two coexist:
-- User-facing strings and newer RPCs use "mice" (e.g. `createmice`, `miceavailable`, `micenftlist`) and "Labyrinth" for the Hive UI.
-- Internal code and older RPCs still use "bee"/"hive" (e.g. `beenft.cpp`, `getbeecost`, `gethiveinfo`).
+### Labyrinth Terminology
+The old "bee/honey/hive" names were renamed to "mouse (plural mice)/cheese/labyrinth" in code, RPCs, options and file names (e.g. `mousenft.cpp`, `CheckLabyrinthProof`, `mouseLifespanBlocks`, `getmousecost`, `getlabyrinthinfo`, `-labyrinthcheckthreads`).
+- Use the new names for all new code and text. Don't reintroduce bee/honey/hive identifiers.
+- "BCT" stays as the abbreviation (now "Mouse Creation Transaction").
+- Old names remain in historical release notes; leave those unchanged.
 - Do not rename existing identifiers or RPCs without being asked. Keep RPC names stable for backward compatibility. Use "mice" in new user-facing text.
 
 ## Product Principles

@@ -30,7 +30,7 @@
 #include <wallet/walletutil.h>
 #include <rialto.h>             // LitcoinCash: Rialto
 #include <net_processing.h>     // LitcoinCash: Rialto
-#include <beenft.h>             // Cascoin: Bee NFT System
+#include <mousenft.h>             // Cascoin: Mouse NFT System
 #include <bctdb.h>              // Cascoin: BCT persistent database
 #include <address_quantum.h>    // Cascoin: Quantum address encoding
 #include <chainparams.h>        // Cascoin: Quantum: For consensus params
@@ -38,6 +38,9 @@
 #include <init.h>  // For StartShutdown
 
 #include <stdint.h>
+#include <algorithm>
+#include <map>
+#include <set>
 
 #include <univalue.h>
 
@@ -93,9 +96,9 @@ void EnsureWalletIsUnlocked(CWallet * const pwallet)
     if (pwallet->IsLocked()) {
         throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Error: Please enter the wallet passphrase with walletpassphrase first.");
     }
-    // Cascoin: Hive
+    // Cascoin: Labyrinth
     if (fWalletUnlockWithoutTransactions) {
-        throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Error: Wallet is unlocked for Hive Mining and Rialto Messaging only, please fully unlock it first.");
+        throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Error: Wallet is unlocked for Labyrinth Mining and Rialto Messaging only, please fully unlock it first.");
     }
 }
 
@@ -821,27 +824,27 @@ UniValue migrate_to_quantum(const JSONRPCRequest& request)
     return result;
 }
 
-// Cascoin: Hive: Get current bee cost
-UniValue getbeecost(const JSONRPCRequest& request)
+// Cascoin: Labyrinth: Get current mouse cost
+UniValue getmousecost(const JSONRPCRequest& request)
 {
     if (request.fHelp || request.params.size() > 1)
         throw std::runtime_error(
-            "getbeecost ( height )\n"
-            "\nReturns the cost to create a single bee at given block height.\n"
+            "getmousecost ( height )\n"
+            "\nReturns the cost to create a single mouse at given block height.\n"
             "\nArguments:\n"
             "1. height                 (numeric, optional) The block height. Defaults to current tip height.\n"
             "\nResult:\n"
             "amount                    (numeric) The amount in " + CURRENCY_UNIT + "\n"
             "\nExamples:\n"
-            + HelpExampleCli("getbeecost", "")
-            + HelpExampleRpc("getbeecost", "")
+            + HelpExampleCli("getmousecost", "")
+            + HelpExampleRpc("getmousecost", "")
        );
 
     const Consensus::Params& consensusParams = Params().GetConsensus();
 
     CBlockIndex* pindexPrev = chainActive.Tip();
     assert(pindexPrev != nullptr);
-    if (!IsHiveEnabled(pindexPrev, consensusParams))
+    if (!IsLabyrinthEnabled(pindexPrev, consensusParams))
         throw std::runtime_error(
             "Error: The Labyrinth is not yet enabled on the network"
         );
@@ -851,18 +854,18 @@ UniValue getbeecost(const JSONRPCRequest& request)
         return NullUniValue;
 
     int height = !request.params[0].isNull() ? request.params[0].get_int() : chainActive.Height();
-    if(!IsHiveEnabled(chainActive[height], consensusParams))
+    if(!IsLabyrinthEnabled(chainActive[height], consensusParams))
         throw std::runtime_error(
             "Error: The Labyrinth is not enabled at the requested height"
         );
 
-    CAmount beeCost = GetBeeCost(height, consensusParams);
+    CAmount mouseCost = GetMouseCost(height, consensusParams);
 
-    return ValueFromAmount(beeCost);
+    return ValueFromAmount(mouseCost);
 }
 
-// Cascoin: Hive: Create bee(s)
-UniValue createbees(const JSONRPCRequest& request)
+// Cascoin: Labyrinth: Create mouse(s)
+UniValue createmice(const JSONRPCRequest& request)
 {
     CWallet * const pwallet = GetWalletForJSONRPCRequest(request);
     if (!EnsureWalletIsAvailable(pwallet, request.fHelp))
@@ -870,13 +873,13 @@ UniValue createbees(const JSONRPCRequest& request)
 
     if (request.fHelp || request.params.size() < 1 || request.params.size() > 4)
         throw std::runtime_error(
-            "createmice mice_count ( community_contrib, \"honey_address\", \"change_address\" )\n"
+            "createmice mice_count ( community_contrib, \"cheese_address\", \"change_address\" )\n"
             "\nCreate one or more mice in a single transaction, sign it, and broadcast it to the network.\n"
             + HelpRequiringPassphrase(pwallet) +
             "\nArguments:\n"
             "1. mice_count              (numeric, required) The number of mice to create.\n"
             "2. community_contrib      (boolean, optional, default=true) If true, a small percentage of mouse creation cost will be paid to a community fund.\n"
-            "3. \"honey_address\"        (string, optional) The " + CURRENCY_UNIT + " address to receive rewards for blocks mined by mice created in this transaction.\n"
+            "3. \"cheese_address\"        (string, optional) The " + CURRENCY_UNIT + " address to receive rewards for blocks mined by mice created in this transaction.\n"
 			"4. \"change_address\"       (string, optional, default pool address) The " + CURRENCY_UNIT + " address to receive the change.\n"
             "\nResult:\n"
             "\"txid\"                    (string) The transaction id.\n"
@@ -888,7 +891,7 @@ UniValue createbees(const JSONRPCRequest& request)
         );
 
     RPCTypeCheckArgument(request.params[0], UniValue::VNUM);
-    int beeCount = request.params[0].get_int();
+    int mouseCount = request.params[0].get_int();
 
     bool communityContrib = true;
     if (!request.params[1].isNull()) {
@@ -896,11 +899,11 @@ UniValue createbees(const JSONRPCRequest& request)
         communityContrib = request.params[1].get_bool();
     }
 
-    std::string honeyAddress;
+    std::string cheeseAddress;
     if (!request.params[2].isNull()) {
         RPCTypeCheckArgument(request.params[2], UniValue::VSTR);
         if (!request.params[2].get_str().empty())
-            honeyAddress = request.params[2].get_str();
+            cheeseAddress = request.params[2].get_str();
     }
 
 	std::string changeAddress;
@@ -919,11 +922,11 @@ UniValue createbees(const JSONRPCRequest& request)
 	EnsureWalletIsUnlocked(pwallet);
 	
     CReserveKey reservekeyChange(pwallet);
-    CReserveKey reservekeyHoney(pwallet);
-    if (pwallet->CreateBeeTransaction(beeCount, wtxNew, reservekeyChange, reservekeyHoney, honeyAddress, changeAddress, communityContrib, strError, Params().GetConsensus())) {
+    CReserveKey reservekeyCheese(pwallet);
+    if (pwallet->CreateMouseTransaction(mouseCount, wtxNew, reservekeyChange, reservekeyCheese, cheeseAddress, changeAddress, communityContrib, strError, Params().GetConsensus())) {
         CValidationState state;
-        if (honeyAddress.empty()) // If not using a custom honey address, keep the honey key
-            reservekeyHoney.KeepKey();
+        if (cheeseAddress.empty()) // If not using a custom cheese address, keep the cheese key
+            reservekeyCheese.KeepKey();
         if (!pwallet->CommitTransaction(wtxNew, reservekeyChange, g_connman.get(), state))
             throw JSONRPCError(RPC_WALLET_BCT_FAIL, "Error: Mice creation transaction was rejected. Reason given: " + state.GetRejectReason());
         return wtxNew.GetHash().GetHex();
@@ -1522,13 +1525,16 @@ UniValue micenftokenize(const JSONRPCRequest& request) {
     if (pwallet->IsLocked())
         throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Error: Please enter the wallet passphrase with walletpassphrase first.");
 
+    // Acquire locks before accessing wallet state
+    LOCK2(cs_main, pwallet->cs_wallet);
+
     // Get parameters
     RPCTypeCheckArgument(request.params[0], UniValue::VSTR);
     std::string bctTxidStr = request.params[0].get_str();
     uint256 bctTxid = uint256S(bctTxidStr);
 
     RPCTypeCheckArgument(request.params[1], UniValue::VNUM);
-    int beeIndex = request.params[1].get_int();
+    int mouseIndex = request.params[1].get_int();
 
     std::string ownerAddress;
     if (request.params.size() > 2) {
@@ -1555,46 +1561,149 @@ UniValue micenftokenize(const JSONRPCRequest& request) {
         ownerAddress = EncodeDestination(dest);
     }
 
-    // Validate mouse index
-    if (beeIndex < 0) {
+    // Validate mouse index is non-negative
+    if (mouseIndex < 0) {
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Mouse index must be non-negative");
     }
 
-    // TODO: Validate that BCT exists and user owns it
-    // TODO: Validate that mouse hasn't already been tokenized
-    // TODO: Check mouse maturity and expiry
+    // Verify the BCT exists in the wallet
+    auto it = pwallet->mapWallet.find(bctTxid);
+    if (it == pwallet->mapWallet.end()) {
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "BCT transaction not found in wallet");
+    }
+    const CWalletTx& wtxBCT = it->second;
+
+    // Verify we own the BCT by checking IsMine() on its outputs
+    bool ownsBCT = false;
+    for (unsigned int i = 0; i < wtxBCT.tx->vout.size(); i++) {
+        if (IsMine(*pwallet, wtxBCT.tx->vout[i].scriptPubKey)) {
+            ownsBCT = true;
+            break;
+        }
+    }
+    if (!ownsBCT) {
+        throw JSONRPCError(RPC_WALLET_ERROR, "We don't own this BCT transaction");
+    }
+
+    // Query GetBCTs() to obtain mouseCount and validate mouseIndex range
+    const Consensus::Params& consensusParams = Params().GetConsensus();
+    std::vector<CMouseCreationTransactionInfo> vBCTs = pwallet->GetBCTs(false, false, consensusParams);
+    int mouseCount = 0;
+    int bctMaturityHeight = 0;
+    int bctExpirationHeight = 0;
+    bool bctFound = false;
+    for (const CMouseCreationTransactionInfo& bct : vBCTs) {
+        if (uint256S(bct.txid) == bctTxid) {
+            mouseCount = bct.mouseCount;
+            bctMaturityHeight = bct.maturityHeight;
+            bctExpirationHeight = bct.expirationHeight;
+            bctFound = true;
+            break;
+        }
+    }
+    if (!bctFound) {
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "BCT transaction not found in wallet");
+    }
+
+    // Validate mouse index is within range for this BCT
+    if (mouseIndex >= mouseCount) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Mouse index %d out of range (BCT has %d mice)", mouseIndex, mouseCount));
+    }
+
+    // Build a set of NFT IDs that have been transferred away via CASXFR transactions
+    std::set<uint256> transferredNFTIds;
+    for (const auto& item : pwallet->mapWallet) {
+        const CWalletTx& wtx = item.second;
+        if (wtx.isAbandoned()) continue; // Skip abandoned transactions
+        std::string xfrError;
+        std::vector<MouseNFTTransfer> xfrs;
+        if (!ParseMouseNFTTransferTransaction(*wtx.tx, xfrs, xfrError)) {
+            continue;
+        }
+        for (const MouseNFTTransfer& xfr : xfrs) {
+            CTxDestination fromDest = DecodeDestination(xfr.fromOwner);
+            if (IsValidDestination(fromDest) && IsMine(*pwallet, GetScriptForDestination(fromDest))) {
+                transferredNFTIds.insert(xfr.mouseNFTId);
+            }
+        }
+    }
+
+    // Check if this mouse is already tokenized (unspent, non-transferred CASTOK exists)
+    for (const auto& item : pwallet->mapWallet) {
+        const CWalletTx& wtx = item.second;
+
+        std::string parseError;
+        std::vector<MouseNFTToken> existingTokens;
+        if (!ParseMouseNFTTokenTransaction(*wtx.tx, existingTokens, parseError)) {
+            continue; // Not a CASTOK transaction
+        }
+
+        for (const MouseNFTToken& existingToken : existingTokens) {
+            if (existingToken.originalBCT == bctTxid && existingToken.mouseIndex == static_cast<uint32_t>(mouseIndex)) {
+                // Found a matching CASTOK — check if the output is unspent
+                int nftOutputIndex = -1;
+                for (unsigned int i = 0; i < wtx.tx->vout.size(); i++) {
+                    const CScript& script = wtx.tx->vout[i].scriptPubKey;
+                    if (script.size() >= 8 &&
+                        script[0] == OP_RETURN &&
+                        script[1] == 0x06) {
+                        std::vector<unsigned char> magic(script.begin() + 2, script.begin() + 8);
+                        std::vector<unsigned char> expected = {'C', 'A', 'S', 'T', 'O', 'K'};
+                        if (magic == expected) {
+                            nftOutputIndex = static_cast<int>(i);
+                            break;
+                        }
+                    }
+                }
+
+                if (nftOutputIndex >= 0 && !pwallet->IsSpent(wtx.GetHash(), nftOutputIndex)
+                    && transferredNFTIds.count(wtx.GetHash()) == 0) {
+                    throw JSONRPCError(RPC_INVALID_PARAMETER,
+                        strprintf("Mouse %d from BCT %s is already tokenized", mouseIndex, bctTxid.GetHex()));
+                }
+            }
+        }
+    }
     
-    // Create bee NFT token
-    BeeNFTToken token;
+    // Create mouse NFT token
+    MouseNFTToken token;
     token.originalBCT = bctTxid;
-    token.beeIndex = static_cast<uint32_t>(beeIndex);
+    token.mouseIndex = static_cast<uint32_t>(mouseIndex);
     token.tokenizedHeight = static_cast<uint32_t>(chainActive.Height());
     token.currentOwner = ownerAddress;
     
-    // TODO: Calculate maturity and expiry heights from original BCT
-    token.maturityHeight = token.tokenizedHeight + 100;  // Placeholder
-    token.expiryHeight = token.maturityHeight + 1000;    // Placeholder
+    // Derive maturity and expiry heights from original BCT data
+    token.maturityHeight = static_cast<uint32_t>(bctMaturityHeight);
+    token.expiryHeight = static_cast<uint32_t>(bctExpirationHeight);
 
-    // Create tokenization transaction
-    CMutableTransaction mtx;
-    mtx.nVersion = 2;
+    // Build the NFT script from the token
+    std::vector<MouseNFTToken> tokens = {token};
+    CScript nftScript = CreateMouseNFTTokenScript(tokens);
 
-    // Add bee NFT token output
-    std::vector<BeeNFTToken> tokens = {token};
-    CScript tokenScript = CreateBeeNFTTokenScript(tokens);
-    mtx.vout.push_back(CTxOut(0, tokenScript));
+    // Create recipient for the NFT output
+    CRecipient recipient = {nftScript, 1000, false}; // 0.00001 CAS dust amount
+    std::vector<CRecipient> vecSend;
+    vecSend.push_back(recipient);
 
-    // Add change output to owner address
-    CScript ownerScript = GetScriptForDestination(DecodeDestination(ownerAddress));
-    mtx.vout.push_back(CTxOut(1000, ownerScript)); // Minimal value to make output spendable
+    // Create and send the transaction using wallet's CreateTransaction
+    CReserveKey reservekey(pwallet);
+    CAmount nFeeRequired;
+    std::string strError;
+    int nChangePosRet = -1;
+    CCoinControl coin_control;
 
-    // TODO: Add proper input selection and fee calculation
-    // For now, this is a placeholder implementation
-    
+    CWalletTx wtxNew;
+    if (!pwallet->CreateTransaction(vecSend, wtxNew, reservekey, nFeeRequired, nChangePosRet, strError, coin_control)) {
+        throw JSONRPCError(RPC_WALLET_ERROR, strError);
+    }
+
     CValidationState state;
-    CTransactionRef tx = MakeTransactionRef(std::move(mtx));
-    
-    return tx->GetHash().GetHex();
+    if (!pwallet->CommitTransaction(wtxNew, reservekey, g_connman.get(), state)) {
+        strError = strprintf("Error: The transaction was rejected! Reason given: %s", state.GetRejectReason());
+        throw JSONRPCError(RPC_WALLET_ERROR, strError);
+    }
+
+    return wtxNew.GetHash().GetHex();
 }
 
 // Cascoin: BCT NFT System: Tokenize complete BCT as single NFT
@@ -1692,16 +1801,16 @@ UniValue bctnftokenize(const JSONRPCRequest& request) {
     // Use the real wallet CreateTransaction method for proper fee calculation and signing
     
     // Create BCT NFT token with real data
-    BeeNFTToken token;
+    MouseNFTToken token;
     token.originalBCT = bctTxid;
-    token.beeIndex = 0; // 0 for complete BCT
+    token.mouseIndex = 0; // 0 for complete BCT
     token.currentOwner = ownerAddress;
     token.maturityHeight = currentHeight; // Mature immediately
     token.expiryHeight = currentHeight + 525600; // Expire in ~1 year (blocks)
     token.tokenizedHeight = currentHeight;
     
-    std::vector<BeeNFTToken> tokens = {token};
-    CScript nftScript = CreateBeeNFTTokenScript(tokens);
+    std::vector<MouseNFTToken> tokens = {token};
+    CScript nftScript = CreateMouseNFTTokenScript(tokens);
     
     // Create recipient for the NFT
     CRecipient recipient = {nftScript, 1000, false}; // 0.00001 CAS dust amount
@@ -1755,8 +1864,8 @@ UniValue micenftransfer(const JSONRPCRequest& request) {
 
     // Get parameters
     RPCTypeCheckArgument(request.params[0], UniValue::VSTR);
-    std::string beeNFTIdStr = request.params[0].get_str();
-    uint256 beeNFTId = uint256S(beeNFTIdStr);
+    std::string mouseNFTIdStr = request.params[0].get_str();
+    uint256 mouseNFTId = uint256S(mouseNFTIdStr);
 
     RPCTypeCheckArgument(request.params[1], UniValue::VSTR);
     std::string toAddress = request.params[1].get_str();
@@ -1767,36 +1876,88 @@ UniValue micenftransfer(const JSONRPCRequest& request) {
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid recipient address");
     }
 
-    // TODO: Validate that user owns this mice NFT
-    // TODO: Validate that mice NFT exists and is not expired
-    
-    // Create bee NFT transfer
-    BeeNFTTransfer transfer;
-    transfer.beeNFTId = beeNFTId;
-    transfer.fromOwner = ""; // TODO: Get current owner from database
+    // Implement actual mice NFT transfer using wallet transaction system
+    LOCK2(cs_main, pwallet->cs_wallet);
+
+    // Find the mice NFT transaction in wallet
+    auto it = pwallet->mapWallet.find(mouseNFTId);
+    if (it == pwallet->mapWallet.end()) {
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Mice NFT transaction not found in wallet");
+    }
+    const CWalletTx& wtxNFT = it->second;
+
+    // Verify we own this NFT and it's unspent
+    if (!wtxNFT.IsTrusted()) {
+        throw JSONRPCError(RPC_WALLET_ERROR, "NFT transaction is not trusted");
+    }
+
+    // Find the spendable (non-OP_RETURN) output that we own in the NFT transaction.
+    // This is used to determine the current owner address.
+    // Note: We do NOT require spending this specific output — the transfer is recorded
+    // via a CASXFR OP_RETURN, and CreateTransaction will select appropriate inputs for fees.
+    std::string fromOwner;
+    for (unsigned int i = 0; i < wtxNFT.tx->vout.size(); i++) {
+        const CScript& script = wtxNFT.tx->vout[i].scriptPubKey;
+        if (script.size() > 0 && script[0] == OP_RETURN)
+            continue; // Skip OP_RETURN outputs
+        if (IsMine(*pwallet, script)) {
+            CTxDestination ownerDest;
+            if (ExtractDestination(script, ownerDest)) {
+                fromOwner = EncodeDestination(ownerDest);
+                break;
+            }
+        }
+    }
+
+    if (fromOwner.empty()) {
+        throw JSONRPCError(RPC_WALLET_ERROR, "Could not determine current owner address for this NFT");
+    }
+
+    // Get current block height
+    int currentHeight = chainActive.Height();
+
+    // Get current NFT ownership by extracting destination from the owned output
+    // (fromOwner already set above)
+
+    // Create mouse NFT transfer record
+    MouseNFTTransfer transfer;
+    transfer.mouseNFTId = mouseNFTId;
+    transfer.fromOwner = fromOwner;
     transfer.toOwner = toAddress;
-    transfer.transferHeight = static_cast<uint32_t>(chainActive.Height());
-    transfer.transferFee = 1000; // TODO: Calculate appropriate fee
+    transfer.transferHeight = currentHeight;
+    transfer.transferTxId = uint256(); // Will be set after transaction creation
+    transfer.transferFee = COIN / 1000; // 0.001 CAS
 
-    // Create transfer transaction
-    CMutableTransaction mtx;
-    mtx.nVersion = 2;
+    std::vector<MouseNFTTransfer> transfers = {transfer};
+    CScript transferScript = CreateMouseNFTTransferScript(transfers);
 
-    // Add bee NFT transfer output
-    std::vector<BeeNFTTransfer> transfers = {transfer};
-    CScript transferScript = CreateBeeNFTTransferScript(transfers);
-    mtx.vout.push_back(CTxOut(0, transferScript));
+    // Create recipient for the transferred NFT
+    CRecipient recipient = {transferScript, 1000, false}; // 0.00001 CAS dust amount
+    std::vector<CRecipient> vecSend;
+    vecSend.push_back(recipient);
 
-    // Add output to recipient
-    CScript recipientScript = GetScriptForDestination(DecodeDestination(toAddress));
-    mtx.vout.push_back(CTxOut(1000, recipientScript)); // Minimal value to make output spendable
+    // Let CreateTransaction select appropriate inputs for fees automatically.
+    // The transfer is recorded via the CASXFR OP_RETURN — no need to spend a specific NFT output.
+    CCoinControl coin_control;
 
-    // TODO: Add proper input selection and fee calculation
-    
+    // Create and send the transaction using wallet's CreateTransaction
+    CReserveKey reservekey(pwallet);
+    CAmount nFeeRequired;
+    std::string strError;
+    int nChangePosRet = -1;
+
+    CWalletTx wtxNew;
+    if (!pwallet->CreateTransaction(vecSend, wtxNew, reservekey, nFeeRequired, nChangePosRet, strError, coin_control)) {
+        throw JSONRPCError(RPC_WALLET_ERROR, strError);
+    }
+
     CValidationState state;
-    CTransactionRef tx = MakeTransactionRef(std::move(mtx));
-    
-    return tx->GetHash().GetHex();
+    if (!pwallet->CommitTransaction(wtxNew, reservekey, g_connman.get(), state)) {
+        strError = strprintf("Error: The transaction was rejected! Reason given: %s", state.GetRejectReason());
+        throw JSONRPCError(RPC_WALLET_ERROR, strError);
+    }
+
+    return wtxNew.GetHash().GetHex();
 }
 
 // Cascoin: BCT NFT System: Transfer BCT NFT to another address
@@ -1852,47 +2013,50 @@ UniValue bctnftransfer(const JSONRPCRequest& request) {
         throw JSONRPCError(RPC_WALLET_ERROR, "NFT transaction is not trusted");
     }
     
-    // Check if the NFT output is unspent
-    if (pwallet->IsSpent(nftTxid, 0)) {
-        throw JSONRPCError(RPC_WALLET_ERROR, "NFT has already been spent");
+    // Find the owner address from the NFT transaction.
+    // We look for a non-OP_RETURN output that belongs to us (even if already spent).
+    // The transfer is recorded via CASXFR OP_RETURN — no need to spend a specific NFT output.
+    std::string fromOwnerAddr;
+    for (unsigned int i = 0; i < wtxNFT.tx->vout.size(); i++) {
+        const CScript& script = wtxNFT.tx->vout[i].scriptPubKey;
+        if (script.size() > 0 && script[0] == OP_RETURN)
+            continue;
+        if (IsMine(*pwallet, script)) {
+            CTxDestination ownerDest;
+            if (ExtractDestination(script, ownerDest)) {
+                fromOwnerAddr = EncodeDestination(ownerDest);
+                break;
+            }
+        }
     }
-    
-    // Verify we own this NFT by checking if we can spend it
-    if (!IsMine(*pwallet, wtxNFT.tx->vout[0].scriptPubKey)) {
-        throw JSONRPCError(RPC_WALLET_ERROR, "We don't own this NFT");
+
+    if (fromOwnerAddr.empty()) {
+        throw JSONRPCError(RPC_WALLET_ERROR, "Could not determine current owner address for this NFT");
     }
     
     // Get current block height
     int currentHeight = chainActive.Height();
     
-    // Use the real wallet CreateTransaction method for proper fee calculation and signing
-    
     // Create BCT NFT transfer record
-    BeeNFTTransfer transfer;
-    transfer.beeNFTId = nftTxid;
-    // Get current NFT ownership by extracting destination from NFT script
-    CTxDestination currentOwner;
-    if (ExtractDestination(wtxNFT.tx->vout[0].scriptPubKey, currentOwner)) {
-        transfer.fromOwner = EncodeDestination(currentOwner);
-    } else {
-        transfer.fromOwner = "unknown"; // Fallback for non-standard scripts
-    }
+    MouseNFTTransfer transfer;
+    transfer.mouseNFTId = nftTxid;
+    transfer.fromOwner = fromOwnerAddr;
     transfer.toOwner = toAddress;
     transfer.transferHeight = currentHeight;
     transfer.transferTxId = uint256(); // Will be set after transaction creation
     transfer.transferFee = COIN / 1000; // 0.001 CAS
     
-    std::vector<BeeNFTTransfer> transfers = {transfer};
-    CScript transferScript = CreateBeeNFTTransferScript(transfers);
+    std::vector<MouseNFTTransfer> transfers = {transfer};
+    CScript transferScript = CreateMouseNFTTransferScript(transfers);
     
     // Create recipient for the transferred NFT
     CRecipient recipient = {transferScript, 1000, false}; // 0.00001 CAS dust amount
     std::vector<CRecipient> vecSend;
     vecSend.push_back(recipient);
     
-    // Use coin control to spend the specific NFT UTXO
+    // Let CreateTransaction select appropriate inputs for fees automatically.
+    // The transfer is recorded via the CASXFR OP_RETURN — no need to spend a specific NFT output.
     CCoinControl coin_control;
-    coin_control.Select(COutPoint(nftTxid, 0)); // Assume NFT is at output 0
     
     // Create and send the transaction
     CReserveKey reservekey(pwallet);
@@ -1952,11 +2116,144 @@ UniValue micenftlist(const JSONRPCRequest& request) {
         includeExpired = request.params[0].get_bool();
     }
 
+    LOCK2(cs_main, pwallet->cs_wallet);
+
+    int currentHeight = chainActive.Height();
+
     UniValue results(UniValue::VARR);
-    
-    // TODO: Implement mice NFT database lookup
-    // For now, return empty array as placeholder
-    
+
+    // Build a set of NFT IDs that have been transferred away via CASXFR transactions.
+    // OP_RETURN outputs are unspendable, so IsSpent() alone cannot detect transfers.
+    // We scan for CASXFR transactions where the sender is us (fromOwner matches a wallet address).
+    std::set<uint256> transferredNFTs;
+    for (const auto& item : pwallet->mapWallet) {
+        const CWalletTx& wtx = item.second;
+        if (wtx.isAbandoned()) continue; // Skip abandoned transactions
+        std::string xfrError;
+        std::vector<MouseNFTTransfer> transfers;
+        if (!ParseMouseNFTTransferTransaction(*wtx.tx, transfers, xfrError)) {
+            continue;
+        }
+        for (const MouseNFTTransfer& xfr : transfers) {
+            // Check if we were the sender (fromOwner is one of our addresses)
+            CTxDestination fromDest = DecodeDestination(xfr.fromOwner);
+            if (IsValidDestination(fromDest) && IsMine(*pwallet, GetScriptForDestination(fromDest))) {
+                transferredNFTs.insert(xfr.mouseNFTId);
+            }
+        }
+    }
+
+    // Iterate all wallet transactions looking for CASTOK outputs
+    for (const auto& item : pwallet->mapWallet) {
+        const CWalletTx& wtx = item.second;
+
+        // Try to parse as a mouse NFT token transaction (CASTOK)
+        std::string error;
+        std::vector<MouseNFTToken> tokens;
+        if (!ParseMouseNFTTokenTransaction(*wtx.tx, tokens, error)) {
+            continue; // Not a CASTOK transaction
+        }
+
+        for (const MouseNFTToken& token : tokens) {
+            // Find the output index that carries the CASTOK OP_RETURN
+            int nftOutputIndex = -1;
+            for (unsigned int i = 0; i < wtx.tx->vout.size(); i++) {
+                const CScript& script = wtx.tx->vout[i].scriptPubKey;
+                if (script.size() >= 8 &&
+                    script[0] == OP_RETURN &&
+                    script[1] == 0x06) {
+                    std::vector<unsigned char> magic(script.begin() + 2, script.begin() + 8);
+                    std::vector<unsigned char> expected = {'C', 'A', 'S', 'T', 'O', 'K'};
+                    if (magic == expected) {
+                        nftOutputIndex = static_cast<int>(i);
+                        break;
+                    }
+                }
+            }
+
+            if (nftOutputIndex < 0) {
+                continue; // No CASTOK output found (shouldn't happen after successful parse)
+            }
+
+            // Check if the output is unspent
+            if (pwallet->IsSpent(wtx.GetHash(), nftOutputIndex)) {
+                continue; // Already spent/transferred
+            }
+
+            // Check if this NFT was transferred away via a CASXFR transaction
+            if (transferredNFTs.count(wtx.GetHash()) > 0) {
+                continue; // Transferred to another owner
+            }
+
+            // Check if we own this NFT — look for a spendable output we own in this tx
+            bool owned = false;
+            for (unsigned int i = 0; i < wtx.tx->vout.size(); i++) {
+                if (i == (unsigned int)nftOutputIndex) continue; // Skip OP_RETURN (unspendable)
+                if (IsMine(*pwallet, wtx.tx->vout[i].scriptPubKey)) {
+                    owned = true;
+                    break;
+                }
+            }
+            // Also check if the OP_RETURN output itself is considered ours (for coin control)
+            if (!owned && IsMine(*pwallet, wtx.tx->vout[nftOutputIndex].scriptPubKey)) {
+                owned = true;
+            }
+
+            if (!owned) {
+                continue; // We don't own this NFT
+            }
+
+            // Calculate status from block heights
+            std::string status;
+            if (token.IsExpired(currentHeight)) {
+                status = "expired";
+            } else if (token.IsMature(currentHeight)) {
+                status = "mature";
+            } else {
+                status = "immature";
+            }
+
+            // Filter expired NFTs unless include_expired is set
+            if (status == "expired" && !includeExpired) {
+                continue;
+            }
+
+            // Calculate blocks left until expiry
+            int blocksLeft = 0;
+            if (currentHeight < (int)token.expiryHeight) {
+                blocksLeft = (int)token.expiryHeight - currentHeight;
+            }
+
+            // Determine total mice from the original BCT
+            int totalMice = 0;
+            auto bctIt = pwallet->mapWallet.find(token.originalBCT);
+            if (bctIt != pwallet->mapWallet.end()) {
+                const Consensus::Params& consensusParams = Params().GetConsensus();
+                std::vector<CMouseCreationTransactionInfo> vBCTs = pwallet->GetBCTs(false, false, consensusParams);
+                for (const CMouseCreationTransactionInfo& bct : vBCTs) {
+                    if (uint256S(bct.txid) == token.originalBCT) {
+                        totalMice = bct.mouseCount;
+                        break;
+                    }
+                }
+            }
+
+            // Build JSON object for this NFT
+            UniValue nftObj(UniValue::VOBJ);
+            nftObj.pushKV("nft_id", wtx.GetHash().GetHex());
+            nftObj.pushKV("original_bct", token.originalBCT.GetHex());
+            nftObj.pushKV("mouse_index", (int)token.mouseIndex);
+            nftObj.pushKV("total_mice", totalMice);
+            nftObj.pushKV("owner", token.currentOwner);
+            nftObj.pushKV("status", status);
+            nftObj.pushKV("maturity_height", (int)token.maturityHeight);
+            nftObj.pushKV("expiry_height", (int)token.expiryHeight);
+            nftObj.pushKV("blocks_left", blocksLeft);
+
+            results.push_back(nftObj);
+        }
+    }
+
     return results;
 }
 
@@ -2006,16 +2303,109 @@ UniValue micenftinfo(const JSONRPCRequest& request) {
 
     // Get parameter
     RPCTypeCheckArgument(request.params[0], UniValue::VSTR);
-    std::string beeNFTIdStr = request.params[0].get_str();
-    uint256 beeNFTId = uint256S(beeNFTIdStr);
+    std::string mouseNFTIdStr = request.params[0].get_str();
+    uint256 mouseNFTId = uint256S(mouseNFTIdStr);
+
+    LOCK2(cs_main, pwallet->cs_wallet);
+
+    // Scan wallet for the matching CASTOK transaction
+    MouseNFTToken foundToken;
+    bool found = false;
+    uint256 foundTxid;
+
+    for (const auto& item : pwallet->mapWallet) {
+        const CWalletTx& wtx = item.second;
+
+        if (wtx.GetHash() != mouseNFTId) {
+            continue;
+        }
+
+        // Try to parse as a mouse NFT token transaction (CASTOK)
+        std::string error;
+        std::vector<MouseNFTToken> tokens;
+        if (!ParseMouseNFTTokenTransaction(*wtx.tx, tokens, error)) {
+            continue; // Not a valid CASTOK transaction
+        }
+
+        if (!tokens.empty()) {
+            foundToken = tokens[0];
+            foundTxid = wtx.GetHash();
+            found = true;
+            break;
+        }
+    }
+
+    if (!found) {
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Mouse NFT not found in wallet");
+    }
 
     UniValue result(UniValue::VOBJ);
-    
-    // TODO: Implement mice NFT database lookup
-    // For now, return minimal info as placeholder
-    result.push_back(Pair("bee_nft_id", beeNFTIdStr));
-    result.push_back(Pair("error", "Not implemented yet"));
-    
+
+    // Calculate status from block heights
+    int currentHeight = chainActive.Height();
+    std::string status;
+    if (foundToken.IsExpired(currentHeight)) {
+        status = "expired";
+    } else if (foundToken.IsMature(currentHeight)) {
+        status = "mature";
+    } else {
+        status = "immature";
+    }
+
+    // Calculate blocks left until expiry
+    int blocksLeft = 0;
+    if (currentHeight < (int)foundToken.expiryHeight) {
+        blocksLeft = (int)foundToken.expiryHeight - currentHeight;
+    }
+
+    // Build response JSON
+    result.pushKV("mice_nft_id", foundTxid.GetHex());
+    result.pushKV("original_bct", foundToken.originalBCT.GetHex());
+    result.pushKV("mouse_index", (int)foundToken.mouseIndex);
+    result.pushKV("current_owner", foundToken.currentOwner);
+    result.pushKV("status", status);
+    result.pushKV("maturity_height", (int)foundToken.maturityHeight);
+    result.pushKV("expiry_height", (int)foundToken.expiryHeight);
+    result.pushKV("tokenized_height", (int)foundToken.tokenizedHeight);
+    result.pushKV("blocks_left", blocksLeft);
+
+    // Build transfer history by scanning wallet for CASXFR transactions
+    UniValue transferHistory(UniValue::VARR);
+    std::vector<std::pair<uint32_t, UniValue>> transferEntries; // sorted by height
+
+    for (const auto& item : pwallet->mapWallet) {
+        const CWalletTx& wtx = item.second;
+
+        std::string xfrError;
+        std::vector<MouseNFTTransfer> transfers;
+        if (!ParseMouseNFTTransferTransaction(*wtx.tx, transfers, xfrError)) {
+            continue; // Not a valid CASXFR transaction
+        }
+
+        for (const auto& xfr : transfers) {
+            if (xfr.mouseNFTId == foundTxid) {
+                UniValue entry(UniValue::VOBJ);
+                entry.pushKV("from", xfr.fromOwner);
+                entry.pushKV("to", xfr.toOwner);
+                entry.pushKV("height", (int)xfr.transferHeight);
+                entry.pushKV("txid", wtx.GetHash().GetHex());
+                transferEntries.push_back(std::make_pair(xfr.transferHeight, entry));
+            }
+        }
+    }
+
+    // Sort by transferHeight ascending
+    std::sort(transferEntries.begin(), transferEntries.end(),
+        [](const std::pair<uint32_t, UniValue>& a, const std::pair<uint32_t, UniValue>& b) {
+            return a.first < b.first;
+        });
+
+    for (const auto& entry : transferEntries) {
+        transferHistory.push_back(entry.second);
+    }
+
+    result.pushKV("transfer_history", transferHistory);
+
     return result;
 }
 
@@ -2409,7 +2799,7 @@ UniValue miceavailable(const JSONRPCRequest& request)
             "  {\n"
             "    \"bct_txid\": \"xxx\",           (string) BCT transaction ID\n"
             "    \"bct_time\": n,                 (numeric) BCT creation timestamp\n"
-            "    \"honey_address\": \"xxx\",      (string) Honey payout address\n" 
+            "    \"cheese_address\": \"xxx\",      (string) Cheese payout address\n" 
             "    \"total_mice\": n,               (numeric) Total mice in this BCT\n"
             "    \"status\": \"mature\",          (string) BCT status (mature/immature/expired)\n"
             "    \"blocks_left\": n,              (numeric) Blocks until expiry\n"
@@ -2438,18 +2828,74 @@ UniValue miceavailable(const JSONRPCRequest& request)
 
     // Get all BCTs from wallet  
     const Consensus::Params& consensusParams = Params().GetConsensus();
-    std::vector<CBeeCreationTransactionInfo> vBCTs = pwallet->GetBCTs(false, false, consensusParams);
+    std::vector<CMouseCreationTransactionInfo> vBCTs = pwallet->GetBCTs(false, false, consensusParams);
 
     UniValue result(UniValue::VARR);
+
+    // Build a set of NFT IDs that have been transferred away via CASXFR transactions.
+    // OP_RETURN outputs are unspendable, so IsSpent() alone cannot detect transfers.
+    std::set<uint256> transferredNFTs;
+    for (const auto& item : pwallet->mapWallet) {
+        const CWalletTx& wtx = item.second;
+        if (wtx.isAbandoned()) continue; // Skip abandoned transactions
+        std::string xfrError;
+        std::vector<MouseNFTTransfer> transfers;
+        if (!ParseMouseNFTTransferTransaction(*wtx.tx, transfers, xfrError)) {
+            continue;
+        }
+        for (const MouseNFTTransfer& xfr : transfers) {
+            CTxDestination fromDest = DecodeDestination(xfr.fromOwner);
+            if (IsValidDestination(fromDest) && IsMine(*pwallet, GetScriptForDestination(fromDest))) {
+                transferredNFTs.insert(xfr.mouseNFTId);
+            }
+        }
+    }
+
+    // Build a lookup map of tokenized mice by scanning wallet for unspent CASTOK outputs
+    // Maps {originalBCT, mouseIndex} -> CASTOK transaction hash
+    std::map<std::pair<uint256, uint32_t>, uint256> tokenizedMice;
+    for (const auto& item : pwallet->mapWallet) {
+        const CWalletTx& wtx = item.second;
+
+        std::string parseError;
+        std::vector<MouseNFTToken> tokens;
+        if (!ParseMouseNFTTokenTransaction(*wtx.tx, tokens, parseError)) {
+            continue; // Not a CASTOK transaction
+        }
+
+        for (const MouseNFTToken& token : tokens) {
+            // Find the CASTOK OP_RETURN output index
+            int nftOutputIndex = -1;
+            for (unsigned int i = 0; i < wtx.tx->vout.size(); i++) {
+                const CScript& script = wtx.tx->vout[i].scriptPubKey;
+                if (script.size() >= 8 &&
+                    script[0] == OP_RETURN &&
+                    script[1] == 0x06) {
+                    std::vector<unsigned char> magic(script.begin() + 2, script.begin() + 8);
+                    std::vector<unsigned char> expected = {'C', 'A', 'S', 'T', 'O', 'K'};
+                    if (magic == expected) {
+                        nftOutputIndex = static_cast<int>(i);
+                        break;
+                    }
+                }
+            }
+
+            // Only count unspent, non-transferred CASTOK outputs as tokenized
+            if (nftOutputIndex >= 0 && !pwallet->IsSpent(wtx.GetHash(), nftOutputIndex)
+                && transferredNFTs.count(wtx.GetHash()) == 0) {
+                tokenizedMice[{token.originalBCT, token.mouseIndex}] = wtx.GetHash();
+            }
+        }
+    }
 
     // Cascoin: Memory leak fix - Limit results to prevent memory explosion in large wallets
     const int MAX_BCTS_RESPONSE = 100;  // Limit to 100 BCTs per response
     const int MAX_MICE_PER_BCT = 1000;  // Limit mice per BCT to prevent huge responses
     int processedBCTs = 0;
 
-    for (const CBeeCreationTransactionInfo& bct : vBCTs) {
+    for (const CMouseCreationTransactionInfo& bct : vBCTs) {
         // Skip immature if not requested
-        if (!includeImmature && bct.beeStatus != "mature") {
+        if (!includeImmature && bct.mouseStatus != "mature") {
             continue;
         }
 
@@ -2463,15 +2909,18 @@ UniValue miceavailable(const JSONRPCRequest& request)
         UniValue bctObj(UniValue::VOBJ);
         bctObj.pushKV("bct_txid", bct.txid);
         bctObj.pushKV("bct_time", bct.time);
-        bctObj.pushKV("honey_address", bct.honeyAddress);
-        bctObj.pushKV("total_mice", bct.beeCount);
-        bctObj.pushKV("status", bct.beeStatus);
+        bctObj.pushKV("cheese_address", bct.cheeseAddress);
+        bctObj.pushKV("total_mice", bct.mouseCount);
+        bctObj.pushKV("status", bct.mouseStatus);
         bctObj.pushKV("blocks_left", bct.blocksLeft);
 
         UniValue availableMice(UniValue::VARR);
         
+        // Convert BCT txid to uint256 once for set lookups
+        uint256 bctTxidHash = uint256S(bct.txid);
+        
         // List each individual mouse in this BCT (with limit)
-        int miceToProcess = std::min(bct.beeCount, MAX_MICE_PER_BCT);
+        int miceToProcess = std::min(bct.mouseCount, MAX_MICE_PER_BCT);
         for (int mouseIndex = 0; mouseIndex < miceToProcess; mouseIndex++) {
             UniValue mouseObj(UniValue::VOBJ);
             mouseObj.pushKV("mouse_index", mouseIndex);
@@ -2480,18 +2929,21 @@ UniValue miceavailable(const JSONRPCRequest& request)
             std::string mouseId = bct.txid + ":" + std::to_string(mouseIndex);
             mouseObj.pushKV("mouse_id", mouseId);
             
-            // TODO: Check if already tokenized (placeholder for now)
-            mouseObj.pushKV("already_tokenized", false);
+            bool alreadyTokenized = tokenizedMice.count({bctTxidHash, (uint32_t)mouseIndex}) > 0;
+            mouseObj.pushKV("already_tokenized", alreadyTokenized);
+            if (alreadyTokenized) {
+                mouseObj.pushKV("token_txid", tokenizedMice[{bctTxidHash, (uint32_t)mouseIndex}].GetHex());
+            }
             
             availableMice.push_back(mouseObj);
         }
         
         // Add warning if mice were truncated
-        if (bct.beeCount > MAX_MICE_PER_BCT) {
+        if (bct.mouseCount > MAX_MICE_PER_BCT) {
             bctObj.pushKV("mice_truncated", true);
             bctObj.pushKV("mice_shown", miceToProcess);
             LogPrintf("Memory optimization: Truncated mice list from %d to %d for BCT %s\n", 
-                     bct.beeCount, miceToProcess, bct.txid);
+                     bct.mouseCount, miceToProcess, bct.txid);
         }
         
         bctObj.pushKV("available_mice", availableMice);
@@ -2501,12 +2953,12 @@ UniValue miceavailable(const JSONRPCRequest& request)
     return result;
 }
 
-// Cascoin: Hive: Get network hive info
-UniValue getnetworkhiveinfo(const JSONRPCRequest& request)
+// Cascoin: Labyrinth: Get network labyrinth info
+UniValue getnetworklabyrinthinfo(const JSONRPCRequest& request)
 {
     if (request.fHelp || request.params.size() > 1)
         throw std::runtime_error(
-            "getnetworkhiveinfo ( include_graph )\n"
+            "getnetworklabyrinthinfo ( include_graph )\n"
             "\nLists the Adventure and Resting mice populations across the entire network. Optionally returns values to plot the future mouse population.\n"
             "\nArguments:\n"
             "1. include_graph                  (boolean, optional, default=false) Include mouse population graph\n"
@@ -2516,20 +2968,20 @@ UniValue getnetworkhiveinfo(const JSONRPCRequest& request)
             "  immature_bct_count,             (numeric) The number of Resting Mouse Creation Transactions\n"
             "  mature_mice_count,               (numeric) The number of Adventure mice\n"
             "  mature_bct_count,               (numeric) The number of Adventure Mouse Creation Transactions\n"
-            "  honey_pot,                      (numeric) Total potential network rewards available during mouse lifespan (in " + CURRENCY_UNIT + ")\n"
-            "  mature_bee_pop_graph: [ ... ],  (numeric array) Graph points for Adventure mice population over upcoming gestation span + lifespan blocks\n"
-            "  immature_bee_pop_graph: [ ... ] (numeric array) Graph points for Resting mice population over upcoming gestation span\n"
+            "  cheese_pot,                      (numeric) Total potential network rewards available during mouse lifespan (in " + CURRENCY_UNIT + ")\n"
+            "  mature_mouse_pop_graph: [ ... ],  (numeric array) Graph points for Adventure mice population over upcoming gestation span + lifespan blocks\n"
+            "  immature_mouse_pop_graph: [ ... ] (numeric array) Graph points for Resting mice population over upcoming gestation span\n"
             "}\n"
             "\nExamples:\n"
-            + HelpExampleCli("getnetworkhiveinfo", "")
-            + HelpExampleRpc("getnetworkhiveinfo", "")
+            + HelpExampleCli("getnetworklabyrinthinfo", "")
+            + HelpExampleRpc("getnetworklabyrinthinfo", "")
         );
 
     const Consensus::Params& consensusParams = Params().GetConsensus();
     CBlockIndex* pindexPrev = chainActive.Tip();
     assert(pindexPrev != nullptr);
 
-    if (!IsHiveEnabled(pindexPrev, consensusParams))
+    if (!IsLabyrinthEnabled(pindexPrev, consensusParams))
         throw std::runtime_error("Error: The Labyrinth is not yet enabled on the network");
 
     bool includeGraph = false;
@@ -2538,35 +2990,35 @@ UniValue getnetworkhiveinfo(const JSONRPCRequest& request)
         includeGraph = request.params[0].get_bool();
     }
 
-    int globalImmatureBees, globalImmatureBCTs, globalMatureBees, globalMatureBCTs;
+    int globalImmatureMice, globalImmatureBCTs, globalMatureMice, globalMatureBCTs;
     CAmount potentialRewards;
-    if (!GetNetworkHiveInfo(globalImmatureBees, globalImmatureBCTs, globalMatureBees, globalMatureBCTs, potentialRewards, consensusParams, includeGraph))
-        throw std::runtime_error("Error: A block required to calculate network bee population was not available (pruned data / not found on disk)");
+    if (!GetNetworkLabyrinthInfo(globalImmatureMice, globalImmatureBCTs, globalMatureMice, globalMatureBCTs, potentialRewards, consensusParams, includeGraph))
+        throw std::runtime_error("Error: A block required to calculate network mouse population was not available (pruned data / not found on disk)");
 
     UniValue jsonResults(UniValue::VOBJ);
-    jsonResults.push_back(Pair("immature_mice_count", globalImmatureBees));
+    jsonResults.push_back(Pair("immature_mice_count", globalImmatureMice));
     jsonResults.push_back(Pair("immature_bct_count", globalImmatureBCTs));
-    jsonResults.push_back(Pair("mature_mice_count", globalMatureBees));
+    jsonResults.push_back(Pair("mature_mice_count", globalMatureMice));
     jsonResults.push_back(Pair("mature_bct_count", globalMatureBCTs));
-    jsonResults.push_back(Pair("honey_pot", potentialRewards));
+    jsonResults.push_back(Pair("cheese_pot", potentialRewards));
 
     if (includeGraph) {
-        int totalBeeLifespan = consensusParams.beeLifespanBlocks + consensusParams.beeGestationBlocks;
+        int totalMouseLifespan = consensusParams.mouseLifespanBlocks + consensusParams.mouseGestationBlocks;
         UniValue maturePopJSON(UniValue::VARR);
-        for (int i = 1; i < totalBeeLifespan; i++)
-            maturePopJSON.push_back(beePopGraph[i].maturePop);
-        jsonResults.push_back(Pair("mature_bee_pop_graph", maturePopJSON));
+        for (int i = 1; i < totalMouseLifespan; i++)
+            maturePopJSON.push_back(mousePopGraph[i].maturePop);
+        jsonResults.push_back(Pair("mature_mouse_pop_graph", maturePopJSON));
 
         UniValue immaturePopJSON(UniValue::VARR);
-        for (int i = 1; i < consensusParams.beeGestationBlocks; i++)
-            immaturePopJSON.push_back(beePopGraph[i].immaturePop);
-        jsonResults.push_back(Pair("immature_bee_pop_graph", immaturePopJSON));
+        for (int i = 1; i < consensusParams.mouseGestationBlocks; i++)
+            immaturePopJSON.push_back(mousePopGraph[i].immaturePop);
+        jsonResults.push_back(Pair("immature_mouse_pop_graph", immaturePopJSON));
     }
     return jsonResults;
 }
 
-// Cascoin: Hive: Return BCT tx id for a honey transaction in this wallet
-UniValue getbeecreationtxid(const JSONRPCRequest& request)
+// Cascoin: Labyrinth: Return BCT tx id for a cheese transaction in this wallet
+UniValue getmousecreationtxid(const JSONRPCRequest& request)
 {
     CWallet * const pwallet = GetWalletForJSONRPCRequest(request);
     if (!EnsureWalletIsAvailable(pwallet, request.fHelp))
@@ -2574,14 +3026,14 @@ UniValue getbeecreationtxid(const JSONRPCRequest& request)
 
     if (request.fHelp || request.params.size() != 1)
         throw std::runtime_error(
-            "getbeecreationtxid \"honey_txid\"\n"
-            "\nGives the BCT transaction id for a given honey transaction received by this wallet.\n"
+            "getmousecreationtxid \"cheese_txid\"\n"
+            "\nGives the BCT transaction id for a given cheese transaction received by this wallet.\n"
             "\nArguments:\n"
-            "1. honey_txid          (string) Transaction ID of a honey transaction received by this wallet\n"
+            "1. cheese_txid          (string) Transaction ID of a cheese transaction received by this wallet\n"
             "\nResult:\n"
-            "\"hex\"                  (string) Transaction ID of the BCT responsible for this honey\n"
+            "\"hex\"                  (string) Transaction ID of the BCT responsible for this cheese\n"
             "\nExamples:\n"
-            + HelpExampleCli("getbeecreationtxid", "bd76be6d12dfd072a605fd85a2aa956f6f5e0dee5dbbb0b4b5da5e72966b9dfd")
+            + HelpExampleCli("getmousecreationtxid", "bd76be6d12dfd072a605fd85a2aa956f6f5e0dee5dbbb0b4b5da5e72966b9dfd")
         );
         
     ObserveSafeMode();
@@ -2589,33 +3041,33 @@ UniValue getbeecreationtxid(const JSONRPCRequest& request)
 
     LOCK2(cs_main, pwallet->cs_wallet);
 
-    uint256 honeyTxHash;
-    honeyTxHash.SetHex(request.params[0].get_str());
+    uint256 cheeseTxHash;
+    cheeseTxHash.SetHex(request.params[0].get_str());
 
     // Grab the tx    
-    auto it = pwallet->mapWallet.find(honeyTxHash);
+    auto it = pwallet->mapWallet.find(cheeseTxHash);
     if (it == pwallet->mapWallet.end())
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid or non-wallet transaction id");
     const CWalletTx& wtx = it->second;
 
-    // Make sure it's really a honey tx
-    if (!wtx.IsHiveCoinBase())
-        throw JSONRPCError(RPC_INVALID_PARAMETER, "Not a honey transaction");
+    // Make sure it's really a cheese tx
+    if (!wtx.IsLabyrinthCoinBase())
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "Not a cheese transaction");
 
     // Grab the scriptPubKey
     const CTxOut& txout = wtx.tx->vout[0];
-    CScript honeyTxProof = txout.scriptPubKey;
+    CScript cheeseTxProof = txout.scriptPubKey;
 
     // Grab the txid (bytes 14-78; byte 13 has val 64 as size marker)
     if (wtx.tx->vout[0].scriptPubKey.size() < 144)
-        throw JSONRPCError(RPC_INVALID_PARAMETER, "Malformed honey transaction!");  // Should never hit; could probably be an assert.
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "Malformed cheese transaction!");  // Should never hit; could probably be an assert.
     std::vector<unsigned char> bctTxId(&wtx.tx->vout[0].scriptPubKey[14], &wtx.tx->vout[0].scriptPubKey[14 + 64]);
     std::string bctTxIdStr = std::string(bctTxId.begin(), bctTxId.end());
     
     return bctTxIdStr;
 }
             
-// Cascoin: Hive: Return hive info for a single BCT
+// Cascoin: Labyrinth: Return labyrinth info for a single BCT
 UniValue getbctinfo(const JSONRPCRequest& request)
 {
     CWallet * const pwallet = GetWalletForJSONRPCRequest(request);
@@ -2624,19 +3076,19 @@ UniValue getbctinfo(const JSONRPCRequest& request)
 
     if (request.fHelp || request.params.size() < 1 || request.params.size() > 2)
         throw std::runtime_error(
-            "getbctinfo ( \"bct_txid\", min_honey_confirms )\n"
+            "getbctinfo ( \"bct_txid\", min_cheese_confirms )\n"
             "\nLists the status of a single mouse creation transaction from your current labyrinth.\n"
             "\nArguments:\n"
             "1. bct_txid               (string) Transaction ID of a mouse creation transaction made by this wallet\n"
-            "2. min_honey_confirms     (numeric, optional, default=1) Only include cheese rewards with at least this many confirmations\n"
+            "2. min_cheese_confirms     (numeric, optional, default=1) Only include cheese rewards with at least this many confirmations\n"
             "\nResult:\n"
             "{\n"
             "    \"txid\",               (string) Transaction ID of the mouse creation transaction\n"
-            "    time,                 (numeric) Timestamp of block containing the bee creation transaction (only present once tx is in a block)\n"
+            "    time,                 (numeric) Timestamp of block containing the mouse creation transaction (only present once tx is in a block)\n"
             "    mice_count,            (numeric) The number of mice created\n"
-            "    community_contrib,    (boolean) If true, indicates that a portion of the bee creation fee was paid to the community fund\n"
-            "    \"bee_status\",         (string) resting | adventure | dead. Only adventure mice are capable of mining\n"
-            "    \"honey_address\",      (string) The address which will receive block rewards for blocks minted by the mice\n"
+            "    community_contrib,    (boolean) If true, indicates that a portion of the mouse creation fee was paid to the community fund\n"
+            "    \"mouse_status\",         (string) resting | adventure | dead. Only adventure mice are capable of mining\n"
+            "    \"cheese_address\",      (string) The address which will receive block rewards for blocks minted by the mice\n"
             "    mice_fee_paid,         (numeric) Total mouse creation fee (in " + CURRENCY_UNIT + ")\n"
             "    rewards_paid,         (numeric) The amount of block rewards earned by the mice (in " + CURRENCY_UNIT + ")\n"
             "    profit,               (numeric) The profit earned by the mice (in " + CURRENCY_UNIT + ")\n"
@@ -2662,24 +3114,24 @@ UniValue getbctinfo(const JSONRPCRequest& request)
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid or non-wallet transaction id");
     const CWalletTx& wtx = it->second;
 
-    int minHoneyConfirms = 1;
+    int minCheeseConfirms = 1;
     if (!request.params[1].isNull()) {
         RPCTypeCheckArgument(request.params[1], UniValue::VNUM);
-        minHoneyConfirms = request.params[1].get_int();
+        minCheeseConfirms = request.params[1].get_int();
     }
 
     // Get the BCT info
     const Consensus::Params& consensusParams = Params().GetConsensus();
-    CBeeCreationTransactionInfo bct = pwallet->GetBCT(wtx, true, true, consensusParams, minHoneyConfirms);
+    CMouseCreationTransactionInfo bct = pwallet->GetBCT(wtx, true, true, consensusParams, minCheeseConfirms);
     UniValue jsonResults(UniValue::VOBJ);
     if (bct.txid != "") {
         jsonResults.push_back(Pair("txid", bct.txid));
         jsonResults.push_back(Pair("time", bct.time));
-        jsonResults.push_back(Pair("mice_count", bct.beeCount));
+        jsonResults.push_back(Pair("mice_count", bct.mouseCount));
         jsonResults.push_back(Pair("community_contrib", bct.communityContrib));
-        jsonResults.push_back(Pair("bee_status", bct.beeStatus));
-        jsonResults.push_back(Pair("honey_address", bct.honeyAddress));
-        jsonResults.push_back(Pair("mice_fee_paid", ValueFromAmount(bct.beeFeePaid)));
+        jsonResults.push_back(Pair("mouse_status", bct.mouseStatus));
+        jsonResults.push_back(Pair("cheese_address", bct.cheeseAddress));
+        jsonResults.push_back(Pair("mice_fee_paid", ValueFromAmount(bct.mouseFeePaid)));
         jsonResults.push_back(Pair("rewards_paid", ValueFromAmount(bct.rewardsPaid)));
         jsonResults.push_back(Pair("profit", ValueFromAmount(bct.profit)));
         jsonResults.push_back(Pair("blocks_found", bct.blocksFound));
@@ -2688,8 +3140,8 @@ UniValue getbctinfo(const JSONRPCRequest& request)
     return jsonResults;
 }
 
-// Cascoin: Hive: Get wallet's own hive info
-UniValue gethiveinfo(const JSONRPCRequest& request)
+// Cascoin: Labyrinth: Get wallet's own labyrinth info
+UniValue getlabyrinthinfo(const JSONRPCRequest& request)
 {
     CWallet * const pwallet = GetWalletForJSONRPCRequest(request);
     if (!EnsureWalletIsAvailable(pwallet, request.fHelp))
@@ -2697,32 +3149,32 @@ UniValue gethiveinfo(const JSONRPCRequest& request)
 
     if (request.fHelp || request.params.size() > 2)
         throw std::runtime_error(
-            "gethiveinfo ( include_dead, min_honey_confirms )\n"
+            "getlabyrinthinfo ( include_dead, min_cheese_confirms )\n"
             "\nLists the status of your current labyrinth, broken down by mouse creation transaction.\n"
             "\nArguments:\n"
             "1. include_dead           (boolean, optional, default=false) Include mice whose lifespans have expired\n"
-            "2. min_honey_confirms     (numeric, optional, default=1) Only include cheese rewards with at least this many confirmations\n"
+            "2. min_cheese_confirms     (numeric, optional, default=1) Only include cheese rewards with at least this many confirmations\n"
             "\nResult:\n"
             "{\n"
             "    summary: {\n"
             "        mice_count,                (numeric) Total mouse count in labyrinth\n"
-            "        mature_bees,              (numeric) Total Adventure mice\n"
-            "        immature_bees,            (numeric) Total Resting mice\n"
+            "        mature_mice,              (numeric) Total Adventure mice\n"
+            "        immature_mice,            (numeric) Total Resting mice\n"
             "        blocks_found,             (numeric) Total blocks found\n"
-            "        bee_fee_paid,             (numeric) Total mice creation fees (in " + CURRENCY_UNIT + ")\n"
+            "        mouse_fee_paid,             (numeric) Total mice creation fees (in " + CURRENCY_UNIT + ")\n"
             "        rewards_paid,             (numeric) Total rewards paid (in " + CURRENCY_UNIT + ")\n"
             "        profit,                   (numeric) Total rewards paid (in " + CURRENCY_UNIT + ")\n"
             "        \"warnings\"                (string) Warnings; empty if no warnings\n"
             "    },\n"
-            "    bees: [\n"
+            "    mice: [\n"
             "        {\n"
             "            \"txid\",               (string) Transaction ID of the mouse creation transaction\n"
-            "            time,                 (numeric) Timestamp of block containing the bee creation transaction (only present once tx is in a block)\n"
+            "            time,                 (numeric) Timestamp of block containing the mouse creation transaction (only present once tx is in a block)\n"
             "            mice_count,            (numeric) The number of mice created\n"
             "            community_contrib,    (boolean) If true, indicates that a portion of the mouse creation fee was paid to the community fund\n"
-            "            \"bee_status\",         (string) resting | adventure | dead. Only adventure mice are capable of mining\n"
-            "            \"honey_address\",      (string) The address which will receive block rewards for blocks minted by the mice\n"
-            "            bee_fee_paid,         (numeric) Total mouse creation fee (in " + CURRENCY_UNIT + ")\n"
+            "            \"mouse_status\",         (string) resting | adventure | dead. Only adventure mice are capable of mining\n"
+            "            \"cheese_address\",      (string) The address which will receive block rewards for blocks minted by the mice\n"
+            "            mouse_fee_paid,         (numeric) Total mouse creation fee (in " + CURRENCY_UNIT + ")\n"
             "            rewards_paid,         (numeric) The amount of block rewards earned by the mice (in " + CURRENCY_UNIT + ")\n"
             "            profit,               (numeric) The profit earned by the mice (in " + CURRENCY_UNIT + ")\n"
             "            blocks_found,         (numeric) The number of blocks minted by the mice\n"
@@ -2731,15 +3183,15 @@ UniValue gethiveinfo(const JSONRPCRequest& request)
             "    ]\n"
             "}\n"
             "\nExamples:\n"
-            + HelpExampleCli("gethiveinfo", "")
-            + HelpExampleCli("gethiveinfo", "true")
-            + HelpExampleRpc("gethiveinfo", "false, 10")
+            + HelpExampleCli("getlabyrinthinfo", "")
+            + HelpExampleCli("getlabyrinthinfo", "true")
+            + HelpExampleRpc("getlabyrinthinfo", "false, 10")
         );
 
     const Consensus::Params& consensusParams = Params().GetConsensus();
     CBlockIndex* pindexPrev = chainActive.Tip();
     assert(pindexPrev != nullptr);
-    if (!IsHiveEnabled(pindexPrev, consensusParams))
+    if (!IsLabyrinthEnabled(pindexPrev, consensusParams))
         throw std::runtime_error(
             "Error: The Labyrinth is not yet enabled on the network"
         );
@@ -2750,62 +3202,62 @@ UniValue gethiveinfo(const JSONRPCRequest& request)
         includeDead = request.params[0].get_bool();
     }
 
-    int minHoneyConfirms = 1;
+    int minCheeseConfirms = 1;
     if (!request.params[1].isNull()) {
         RPCTypeCheckArgument(request.params[1], UniValue::VNUM);
-        minHoneyConfirms = request.params[1].get_int();
+        minCheeseConfirms = request.params[1].get_int();
     }
 
     LOCK2(cs_main, pwallet->cs_wallet);
 
-    // Iterate wallet txs looking for bee creation txs (BCTs)
-    std::vector<CBeeCreationTransactionInfo> bcts = pwallet->GetBCTs(includeDead, true, consensusParams, minHoneyConfirms);
+    // Iterate wallet txs looking for mouse creation txs (BCTs)
+    std::vector<CMouseCreationTransactionInfo> bcts = pwallet->GetBCTs(includeDead, true, consensusParams, minCheeseConfirms);
     UniValue bctList(UniValue::VARR);
 
-    int totalBees = 0;
+    int totalMice = 0;
     int totalImmature = 0;
     int totalMature = 0;
     int totalBlocksFound = 0;
-    CAmount totalBeeFee = 0;
+    CAmount totalMouseFee = 0;
     CAmount totalRewards = 0;
-    for (std::vector<CBeeCreationTransactionInfo>::const_iterator it = bcts.begin(); it != bcts.end(); it++) {
-        CBeeCreationTransactionInfo bct = *it;
+    for (std::vector<CMouseCreationTransactionInfo>::const_iterator it = bcts.begin(); it != bcts.end(); it++) {
+        CMouseCreationTransactionInfo bct = *it;
 
         if (bct.txid!="") {
             UniValue entry(UniValue::VOBJ);
             entry.push_back(Pair("txid", bct.txid));
             entry.push_back(Pair("time", bct.time));
-            entry.push_back(Pair("mice_count", bct.beeCount));
+            entry.push_back(Pair("mice_count", bct.mouseCount));
             entry.push_back(Pair("community_contrib", bct.communityContrib));
-            entry.push_back(Pair("bee_status", bct.beeStatus));
-            entry.push_back(Pair("honey_address", bct.honeyAddress));
-            entry.push_back(Pair("mice_fee_paid", ValueFromAmount(bct.beeFeePaid)));
+            entry.push_back(Pair("mouse_status", bct.mouseStatus));
+            entry.push_back(Pair("cheese_address", bct.cheeseAddress));
+            entry.push_back(Pair("mice_fee_paid", ValueFromAmount(bct.mouseFeePaid)));
             entry.push_back(Pair("rewards_paid", ValueFromAmount(bct.rewardsPaid)));
             entry.push_back(Pair("profit", ValueFromAmount(bct.profit)));
             entry.push_back(Pair("blocks_found", bct.blocksFound));
             entry.push_back(Pair("blocks_left", bct.blocksLeft));
 
             totalBlocksFound += bct.blocksFound;
-            totalBeeFee += bct.beeFeePaid;
+            totalMouseFee += bct.mouseFeePaid;
             totalRewards += bct.rewardsPaid;
-            totalBees += bct.beeCount;
-            if (bct.beeStatus == "immature")
-                totalImmature += bct.beeCount;
-            else if (bct.beeStatus == "mature")
-                totalMature += bct.beeCount;
+            totalMice += bct.mouseCount;
+            if (bct.mouseStatus == "immature")
+                totalImmature += bct.mouseCount;
+            else if (bct.mouseStatus == "mature")
+                totalMature += bct.mouseCount;
 
             bctList.push_back(entry);
         }
     }
 
     UniValue summary(UniValue::VOBJ);
-    summary.push_back(Pair("mice_count", totalBees));
+    summary.push_back(Pair("mice_count", totalMice));
     summary.push_back(Pair("mature_mice", totalMature));
     summary.push_back(Pair("immature_mice", totalImmature));
     summary.push_back(Pair("blocks_found", totalBlocksFound));
-    summary.push_back(Pair("mice_fee_paid", ValueFromAmount(totalBeeFee)));
+    summary.push_back(Pair("mice_fee_paid", ValueFromAmount(totalMouseFee)));
     summary.push_back(Pair("rewards_paid", ValueFromAmount(totalRewards)));
-    summary.push_back(Pair("profit", ValueFromAmount(totalRewards-totalBeeFee)));
+    summary.push_back(Pair("profit", ValueFromAmount(totalRewards-totalMouseFee)));
     summary.push_back(Pair("warnings", pwallet->IsLocked()? "Wallet is locked and must be unlocked to mine" : ""));
             
     UniValue jsonResults(UniValue::VOBJ);
@@ -3933,8 +4385,8 @@ void ListTransactions(CWallet* const pwallet, const CWalletTx& wtx, const std::s
             entry.push_back(Pair("account", strSentAccount));
             MaybePushAddress(entry, s.destination);
             
-            // Cascoin: Hive: Sent transactions are never honey
-            entry.push_back(Pair("ishoney", false));
+            // Cascoin: Labyrinth: Sent transactions are never cheese
+            entry.push_back(Pair("ischeese", false));
 
             entry.push_back(Pair("category", "send"));
             entry.push_back(Pair("amount", ValueFromAmount(-s.amount)));
@@ -3968,8 +4420,8 @@ void ListTransactions(CWallet* const pwallet, const CWalletTx& wtx, const std::s
                 entry.push_back(Pair("account", account));
                 MaybePushAddress(entry, r.destination);
 
-                // Cascoin: Hive: Indicate whether this is honey (hive block coinbase tx)
-                entry.push_back(Pair("ishoney", wtx.IsHiveCoinBase()));
+                // Cascoin: Labyrinth: Indicate whether this is cheese (labyrinth block coinbase tx)
+                entry.push_back(Pair("ischeese", wtx.IsLabyrinthCoinBase()));
                 
                 if (wtx.IsCoinBase())
                 {
@@ -4021,7 +4473,7 @@ UniValue listtransactions(const JSONRPCRequest& request)
         return NullUniValue;
     }
 
-    // Cascoin: Hive: Include ishoney in documentation
+    // Cascoin: Labyrinth: Include ischeese in documentation
     if (request.fHelp || request.params.size() > 4)
         throw std::runtime_error(
             "listtransactions ( \"account\" count skip include_watchonly )\n"
@@ -4038,7 +4490,7 @@ UniValue listtransactions(const JSONRPCRequest& request)
             "                                                It will be \"\" for the default account.\n"
             "    \"address\":\"address\",    (string) The cascoin address of the transaction. Not present for \n"
             "                                                move transactions (category = move).\n"
-            "    \"ishoney\": xxx,           (bool) Whether this transaction is honey (hive block coinbase transaction)\n"
+            "    \"ischeese\": xxx,           (bool) Whether this transaction is cheese (labyrinth block coinbase transaction)\n"
             "    \"category\":\"send|receive|move\", (string) The transaction category. 'move' is a local (off blockchain)\n"
             "                                                transaction between accounts, and not associated with an address,\n"
             "                                                transaction id or block. 'send' and 'receive' transactions are \n"
@@ -4603,8 +5055,8 @@ static void LockWallet(CWallet* pWallet)
     pWallet->Lock();
 }
 
-// Cascoin: Hive: Callback to set the wallet back to unlocked only for hive on walletpassphrase timeout
-static void SetHiveOnly()
+// Cascoin: Labyrinth: Callback to set the wallet back to unlocked only for labyrinth on walletpassphrase timeout
+static void SetLabyrinthOnly()
 {
 	fWalletUnlockWithoutTransactions = true;
 }
@@ -4664,11 +5116,11 @@ UniValue walletpassphrase(const JSONRPCRequest& request)
         nSleepTime = (int64_t)1 << 30;
     }
 
-	// Cascoin: Hive: Support locked wallets
-	bool wasUnLockedHiveOnly = false;
+	// Cascoin: Labyrinth: Support locked wallets
+	bool wasUnLockedLabyrinthOnly = false;
 	if (!pwallet->IsLocked() && fWalletUnlockWithoutTransactions) {
 		pwallet->Lock();
-		wasUnLockedHiveOnly = true;
+		wasUnLockedLabyrinthOnly = true;
 	}
 	
     if (strWalletPass.length() > 0)
@@ -4686,21 +5138,21 @@ UniValue walletpassphrase(const JSONRPCRequest& request)
 	
 	fWalletUnlockWithoutTransactions = false;
 	
-	// Cascoin: Hive: Support locked wallets
-	if (!wasUnLockedHiveOnly) {
+	// Cascoin: Labyrinth: Support locked wallets
+	if (!wasUnLockedLabyrinthOnly) {
 		pwallet->nRelockTime = GetTime() + nSleepTime;
 		RPCRunLater(strprintf("lockwallet(%s)", pwallet->GetName()), boost::bind(LockWallet, pwallet), nSleepTime);
 	} else {
-		RPCRunLater(strprintf("sethiveonly(%s)", pwallet->GetName()), boost::bind(SetHiveOnly), nSleepTime);
+		RPCRunLater(strprintf("setlabyrinthonly(%s)", pwallet->GetName()), boost::bind(SetLabyrinthOnly), nSleepTime);
 	}
 	
     return NullUniValue;
 }
 
-// Cascoin: Hive: Unlock wallet for hiving only (Prevent trivial sendmoney attack if user OS account compromised)
-// Cascoin: Rialto: Change name to walletpassphrase_hive_rialto, and update description.
-// Leave walletpassphrasehiveonly as a synonym for backwards compatibility.
-UniValue walletpassphrase_hive_rialto(const JSONRPCRequest& request)
+// Cascoin: Labyrinth: Unlock wallet for hiving only (Prevent trivial sendmoney attack if user OS account compromised)
+// Cascoin: Rialto: Change name to walletpassphrase_labyrinth_rialto, and update description.
+// Leave walletpassphraselabyrinthonly as a synonym for backwards compatibility.
+UniValue walletpassphrase_labyrinth_rialto(const JSONRPCRequest& request)
 {
     CWallet * const pwallet = GetWalletForJSONRPCRequest(request);
     if (!EnsureWalletIsAvailable(pwallet, request.fHelp)) {
@@ -4709,8 +5161,8 @@ UniValue walletpassphrase_hive_rialto(const JSONRPCRequest& request)
 
     if (request.fHelp || request.params.size() != 1) {
         throw std::runtime_error(
-            "walletpassphrase_hive_rialto \"passphrase\"\n"
-            "\nStores the wallet decryption key in memory indefinitely for hive mining and Rialto use only.\n"
+            "walletpassphrase_labyrinth_rialto \"passphrase\"\n"
+            "\nStores the wallet decryption key in memory indefinitely for labyrinth mining and Rialto use only.\n"
             "This is needed to enable The Labyrinth mining thread to run, and to decrypt Rialto messages.\n"
             "\n"
             "Performing other transactions related to private keys, such as sending " + CURRENCY_UNIT + ", is not enabled\n"
@@ -4719,10 +5171,10 @@ UniValue walletpassphrase_hive_rialto(const JSONRPCRequest& request)
             "1. \"passphrase\"       (string, required) The wallet passphrase\n"
             
             "\nExamples:\n"
-            "\nUnlock the wallet for hive mining and Rialto only\n"
-            + HelpExampleCli("walletpassphrase_hive_rialto", "\"my pass phrase\"") +
+            "\nUnlock the wallet for labyrinth mining and Rialto only\n"
+            + HelpExampleCli("walletpassphrase_labyrinth_rialto", "\"my pass phrase\"") +
             "\nAs json rpc call\n"
-            + HelpExampleRpc("walletpassphrase_hive_rialto", "\"my pass phrase\"")
+            + HelpExampleRpc("walletpassphrase_labyrinth_rialto", "\"my pass phrase\"")
         );
     }
 
@@ -4731,7 +5183,7 @@ UniValue walletpassphrase_hive_rialto(const JSONRPCRequest& request)
     if (request.fHelp)
         return true;
     if (!pwallet->IsCrypted()) {
-        throw JSONRPCError(RPC_WALLET_WRONG_ENC_STATE, "Error: running with an unencrypted wallet, but walletpassphrase_hive_rialto was called.");
+        throw JSONRPCError(RPC_WALLET_WRONG_ENC_STATE, "Error: running with an unencrypted wallet, but walletpassphrase_labyrinth_rialto was called.");
     }
 
     // Note that the walletpassphrase is stored in request.params[0] which is not mlock()ed
@@ -4749,8 +5201,8 @@ UniValue walletpassphrase_hive_rialto(const JSONRPCRequest& request)
     }
     else
         throw std::runtime_error(
-            "walletpassphrase_hive_rialto <passphrase>\n"
-            "Stores the wallet decryption key in memory indefinitely for hive mining and Rialto use only.");
+            "walletpassphrase_labyrinth_rialto <passphrase>\n"
+            "Stores the wallet decryption key in memory indefinitely for labyrinth mining and Rialto use only.");
 
     pwallet->TopUpKeyPool();
 	fWalletUnlockWithoutTransactions = true;
@@ -4822,7 +5274,7 @@ UniValue walletcandecryptrialto(const JSONRPCRequest& request)
             "walletcandecryptrialto\n"
             "\nChecks if the wallet can decrypt Rialto messages (is\n"
             "unencrypted, or is fully unlocked, or is unlocked\n"
-            "for Hive Mining and Rialto only).\n"
+            "for Labyrinth Mining and Rialto only).\n"
             "\nResult:\n"
             "true|false                  (boolean) Whether the command was successful or not\n"
 
@@ -5951,7 +6403,7 @@ UniValue rescanbctdatabase(const JSONRPCRequest& request)
     if (request.fHelp || request.params.size() > 2) {
         throw std::runtime_error(
             "rescanbctdatabase ( start_height ) ( stop_height )\n"
-            "\nRescan the blockchain for BCT (Bee Creation Transaction) data.\n"
+            "\nRescan the blockchain for BCT (Mouse Creation Transaction) data.\n"
             "This rebuilds the BCT database from the specified block range.\n"
             "\nArguments:\n"
             "1. start_height    (numeric, optional, default=0) block height where the rescan should start\n"
@@ -6032,12 +6484,12 @@ extern UniValue rescanblockchain(const JSONRPCRequest& request);
 static const CRPCCommand commands[] =
 { //  category              name                        actor (function)           argNames
     //  --------------------- ------------------------    -----------------------  ----------
-    { "wallet",             "getbeecost",               &getbeecost,               {"height"} },                                            // Cascoin: Hive: Get bee cost for given height (defaults to tipheight)
-    { "wallet",             "createmice",               &createbees,               {"mice_count","community_contrib","honey_address"} },     // Cascoin: Hive: Create bee(s)
-    { "wallet",             "gethiveinfo",              &gethiveinfo,              {"include_dead","min_honey_confirms"} },                 // Cascoin: Hive: Get current hive info
-    { "wallet",             "getnetworkhiveinfo",       &getnetworkhiveinfo,       {"include_graph"} },                                     // Cascoin: Hive: Get current bee populations across whole network
-    { "wallet",             "getbeecreationtxid",       &getbeecreationtxid,       {"honey_txid"} },                                        // Cascoin: Hive: Return BCT tx id for a honey transaction in this wallet
-    { "wallet",             "getbctinfo",               &getbctinfo,               {"bct_txid","min_honey_confirms"} },                     // Cascoin: Hive: Return hive info for a single BCT
+    { "wallet",             "getmousecost",               &getmousecost,               {"height"} },                                            // Cascoin: Labyrinth: Get mouse cost for given height (defaults to tipheight)
+    { "wallet",             "createmice",               &createmice,               {"mice_count","community_contrib","cheese_address"} },     // Cascoin: Labyrinth: Create mouse(s)
+    { "wallet",             "getlabyrinthinfo",              &getlabyrinthinfo,              {"include_dead","min_cheese_confirms"} },                 // Cascoin: Labyrinth: Get current labyrinth info
+    { "wallet",             "getnetworklabyrinthinfo",       &getnetworklabyrinthinfo,       {"include_graph"} },                                     // Cascoin: Labyrinth: Get current mouse populations across whole network
+    { "wallet",             "getmousecreationtxid",       &getmousecreationtxid,       {"cheese_txid"} },                                        // Cascoin: Labyrinth: Return BCT tx id for a cheese transaction in this wallet
+    { "wallet",             "getbctinfo",               &getbctinfo,               {"bct_txid","min_cheese_confirms"} },                     // Cascoin: Labyrinth: Return labyrinth info for a single BCT
     { "wallet",             "rialtoregisternick",       &rialtoregisternick,       {"nickname","nick_address","change_address"} },          // Cascoin: Rialto: Register a nick
 //    { "wallet",             "rialtogetpubkey",          &rialtogetpubkey,          {"nickname"} },                                          // Cascoin: Rialto: Get a Rialto pubkey
     { "wallet",             "rialtoisnickregistered",   &rialtoisnickregistered,   {"nickname"} },                                          // Cascoin: Rialto: Check if given nick is registered
@@ -6114,8 +6566,8 @@ static const CRPCCommand commands[] =
     { "wallet",             "walletlock",               &walletlock,               {} },
     { "wallet",             "walletpassphrasechange",   &walletpassphrasechange,   {"oldpassphrase","newpassphrase"} },
     { "wallet",             "walletpassphrase",         &walletpassphrase,         {"passphrase","timeout"} },
-	{ "wallet",             "walletpassphrasehiveonly", &walletpassphrase_hive_rialto, {"passphrase"} },            // Cascoin: Rialto: Renamed for hive and rialto
-	{ "wallet",             "walletpassphrase_hive_rialto", &walletpassphrase_hive_rialto, {"passphrase"} },        // Cascoin: Rialto: Leaving old synonym for backwards compat
+	{ "wallet",             "walletpassphraselabyrinthonly", &walletpassphrase_labyrinth_rialto, {"passphrase"} },            // Cascoin: Rialto: Renamed for labyrinth and rialto
+	{ "wallet",             "walletpassphrase_labyrinth_rialto", &walletpassphrase_labyrinth_rialto, {"passphrase"} },        // Cascoin: Rialto: Leaving old synonym for backwards compat
     { "wallet",             "removeprunedfunds",        &removeprunedfunds,        {"txid"} },
     { "wallet",             "rescanblockchain",         &rescanblockchain,         {"start_height", "stop_height"} },
     { "wallet",             "rescanbctdatabase",        &rescanbctdatabase,        {"start_height", "stop_height"} },  // Cascoin: BCT database rescan

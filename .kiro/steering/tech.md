@@ -9,7 +9,7 @@ inclusion: always
 - C++17. `configure.ac` adds `-std=c++17`, which Qt6 requires. Don't use C++20 features.
 - Format code with `clang-format` using `src/.clang-format`. Follow Bitcoin Core developer conventions for inherited code.
 - Read consensus and VM values from their named constants or `Consensus::Params` fields. Don't hardcode the numbers listed in this file, because they differ per network and can change.
-- Gas costs, gas limits, and Hive parameters are consensus-critical. Change them only through a height-gated activation (see the product steering file).
+- Gas costs, gas limits, and Labyrinth parameters are consensus-critical. Change them only through a height-gated activation (see the product steering file).
 
 ## Core Technologies
 
@@ -147,7 +147,7 @@ Defined in the `GasCost` struct in `src/cvm/opcodes.h`. Look costs up through `G
 
 ## Cascoin RPC Commands
 
-Most handlers are in `src/rpc/cvm.cpp`. Hive and mining RPCs are in `src/rpc/mining.cpp`. When adding an RPC that takes non-string parameters, also register it in the `vRPCConvertParams` table in `src/rpc/client.cpp`.
+Most handlers are in `src/rpc/cvm.cpp`. Labyrinth and mining RPCs are in `src/rpc/mining.cpp`. When adding an RPC that takes non-string parameters, also register it in the `vRPCConvertParams` table in `src/rpc/client.cpp`.
 
 | Category | Commands |
 |---|---|
@@ -173,31 +173,31 @@ Block target spacing is 2.5 minutes (`nPowTargetSpacing`). Each algorithm keeps 
 - CPU-friendly, ASIC-resistant hash built on a YesPower backend (`src/crypto/minotaurx/`).
 - Selected through version bits in the block header.
 
-### Hive mining (Labyrinth)
+### Labyrinth mining (formerly Hive)
 
-- Miners burn CAS to create virtual miners. Internal code calls them "bees"; new user-facing text calls them "mice" (see the product steering file).
-- Bees mine blocks without continuous hashing power.
+- Miners burn CAS to create virtual miners called "mice" (formerly "bees"; see the product steering file).
+- Mice mine blocks without continuous hashing power.
 - Lifecycle parameters come from `Consensus::Params` in `src/chainparams.cpp`:
-  - `beeGestationBlocks`: 1,152 blocks (`48*24`) on mainnet, 40 on testnet.
-  - `beeLifespanBlocks`: 16,128 blocks (`48*24*14`) after maturation.
-- `hiveNonceMarker` (192) identifies Hive blocks.
-- `hiveBlockSpacingTarget` is 2 (target: 1 in 2 blocks is a Hive block). `hiveBlockSpacingTargetTypical` is 3 (observed: 1 in 3).
+  - `mouseGestationBlocks`: 1,152 blocks (`48*24`) on mainnet, 40 on testnet.
+  - `mouseLifespanBlocks`: 16,128 blocks (`48*24*14`) after maturation.
+- `labyrinthNonceMarker` (192) identifies Labyrinth blocks.
+- `labyrinthBlockSpacingTarget` is 2 (target: 1 in 2 blocks is a Labyrinth block). `labyrinthBlockSpacingTargetTypical` is 3 (observed: 1 in 3).
 
 ### Difficulty adjustment (`src/pow.cpp`)
 
 - **LWMA-3** (modified Zawy LWMA, `GetNextWorkRequiredLWMA`): per-algorithm difficulty after MinotaurX activation.
-- **Dark Gravity Wave v3** (`DarkGravityWave`): SHA256d blocks before MinotaurX. It skips Hive blocks.
-- **Hive difficulty**: calculated separately by `GetNextHiveWorkRequired`.
+- **Dark Gravity Wave v3** (`DarkGravityWave`): SHA256d blocks before MinotaurX. It skips Labyrinth blocks.
+- **Labyrinth difficulty**: calculated separately by `GetNextLabyrinthWorkRequired`.
 
 ## Mining Configuration
 
 | Option / RPC | Purpose | Default |
 |---|---|---|
-| `sethiveparams` / `gethiveparams` | Set or read Hive mining tuning | |
-| `-hivecheckdelay=<ms>` | Delay between Hive checks | 1 ms |
-| `-hivecheckthreads=<n>` | Threads for bee checking (-1 = all cores, -2 = all but one) | -2 |
-| `-hiveearlyout` | Abort a Hive check early when a new block arrives | true |
+| `setlabyrinthparams` / `getlabyrinthparams` | Set or read Labyrinth mining tuning | |
+| `-labyrinthcheckdelay=<ms>` | Delay between Labyrinth checks | 1 ms |
+| `-labyrinthcheckthreads=<n>` | Threads for mouse checking (-1 = all cores, -2 = all but one) | -2 |
+| `-labyrinthearlyout` | Abort a Labyrinth check early when a new block arrives | true |
 | `-powalgo=sha256d\|minotaurx` | Default algorithm for `getblocktemplate` | `DEFAULT_POW_TYPE` |
 | `getnetworkhashps` | Network hashrate per algorithm | |
 
-Defaults are in `src/miner.h` (`DEFAULT_HIVE_*`) and registered in `src/init.cpp`.
+Defaults are in `src/miner.h` (`DEFAULT_LABYRINTH_*`) and registered in `src/init.cpp`.

@@ -1968,35 +1968,35 @@ BOOST_AUTO_TEST_CASE(consensus_rules_tests_status)
 }
 
 //=============================================================================
-// Task 10.4: Property Tests for Hive Quantum Support
+// Task 10.4: Property Tests for Labyrinth Quantum Support
 // Feature: quantum-hybrid-migration
-// **Property 12: Hive dual signature support**
-// **Property 13: Hive signature algorithm matching**
+// **Property 12: Labyrinth dual signature support**
+// **Property 13: Labyrinth signature algorithm matching**
 // **Validates: Requirements 4.1-4.6**
 //=============================================================================
 
-// Test 85: Property 12 - Hive dual signature support (Req 4.1)
-// For any valid Hive agent creation transaction with either ECDSA or FALCON-512 signature,
-// the Hive_Agent_Manager SHALL accept the transaction.
-BOOST_AUTO_TEST_CASE(property12_hive_dual_signature_support)
+// Test 85: Property 12 - Labyrinth dual signature support (Req 4.1)
+// For any valid Labyrinth agent creation transaction with either ECDSA or FALCON-512 signature,
+// the Labyrinth_Agent_Manager SHALL accept the transaction.
+BOOST_AUTO_TEST_CASE(property12_labyrinth_dual_signature_support)
 {
-    BOOST_TEST_MESSAGE("Property 12: Hive dual signature support");
-    BOOST_TEST_MESSAGE("  - Testing that both ECDSA and quantum signatures are valid for Hive agents");
+    BOOST_TEST_MESSAGE("Property 12: Labyrinth dual signature support");
+    BOOST_TEST_MESSAGE("  - Testing that both ECDSA and quantum signatures are valid for Labyrinth agents");
     
-    // Test ECDSA signature generation for Hive
+    // Test ECDSA signature generation for Labyrinth
     for (int i = 0; i < 10; i++) {
         CKey ecdsaKey;
         ecdsaKey.MakeNewKey(true);
         BOOST_REQUIRE(ecdsaKey.IsValid());
         BOOST_REQUIRE(ecdsaKey.IsECDSA());
         
-        // Generate a deterministic message hash (simulating Hive proof message)
+        // Generate a deterministic message hash (simulating Labyrinth proof message)
         uint256 messageHash = GenerateRandomHash();
         
-        // Sign with ECDSA (compact signature for Hive)
+        // Sign with ECDSA (compact signature for Labyrinth)
         std::vector<unsigned char> ecdsaSig;
         bool signResult = ecdsaKey.SignCompact(messageHash, ecdsaSig);
-        BOOST_CHECK_MESSAGE(signResult, "ECDSA compact signing should succeed for Hive");
+        BOOST_CHECK_MESSAGE(signResult, "ECDSA compact signing should succeed for Labyrinth");
         
         // ECDSA compact signatures are 65 bytes
         BOOST_CHECK_EQUAL(ecdsaSig.size(), 65u);
@@ -2012,20 +2012,20 @@ BOOST_AUTO_TEST_CASE(property12_hive_dual_signature_support)
     }
     
 #if ENABLE_QUANTUM
-    // Test quantum signature generation for Hive
+    // Test quantum signature generation for Labyrinth
     for (int i = 0; i < 10; i++) {
         CKey quantumKey;
         quantumKey.MakeNewQuantumKey();
         BOOST_REQUIRE(quantumKey.IsValid());
         BOOST_REQUIRE(quantumKey.IsQuantum());
         
-        // Generate a deterministic message hash (simulating Hive proof message)
+        // Generate a deterministic message hash (simulating Labyrinth proof message)
         uint256 messageHash = GenerateRandomHash();
         
         // Sign with FALCON-512
         std::vector<unsigned char> quantumSig;
         bool signResult = quantumKey.Sign(messageHash, quantumSig);
-        BOOST_CHECK_MESSAGE(signResult, "Quantum signing should succeed for Hive");
+        BOOST_CHECK_MESSAGE(signResult, "Quantum signing should succeed for Labyrinth");
         
         // FALCON-512 signatures are 600-700 bytes
         BOOST_CHECK_GE(quantumSig.size(), 600u);
@@ -2037,11 +2037,11 @@ BOOST_AUTO_TEST_CASE(property12_hive_dual_signature_support)
         BOOST_REQUIRE(quantumPubkey.IsQuantum());
         
         bool verifyResult = quantumPubkey.Verify(messageHash, quantumSig);
-        BOOST_CHECK_MESSAGE(verifyResult, "Quantum signature should verify for Hive");
+        BOOST_CHECK_MESSAGE(verifyResult, "Quantum signature should verify for Labyrinth");
     }
 #endif
     
-    BOOST_TEST_MESSAGE("Property 12: Hive dual signature support validated");
+    BOOST_TEST_MESSAGE("Property 12: Labyrinth dual signature support validated");
     BOOST_TEST_MESSAGE("  - ECDSA signatures (65 bytes compact) accepted");
 #if ENABLE_QUANTUM
     BOOST_TEST_MESSAGE("  - FALCON-512 signatures (600-700 bytes) accepted");
@@ -2050,12 +2050,12 @@ BOOST_AUTO_TEST_CASE(property12_hive_dual_signature_support)
 #endif
 }
 
-// Test 86: Property 13 - Hive signature algorithm matching (Req 4.5, 4.6)
-// For any Hive agent and any operation requiring signature verification,
+// Test 86: Property 13 - Labyrinth signature algorithm matching (Req 4.5, 4.6)
+// For any Labyrinth agent and any operation requiring signature verification,
 // the algorithm used SHALL match the agent's registered key type.
-BOOST_AUTO_TEST_CASE(property13_hive_signature_algorithm_matching)
+BOOST_AUTO_TEST_CASE(property13_labyrinth_signature_algorithm_matching)
 {
-    BOOST_TEST_MESSAGE("Property 13: Hive signature algorithm matching");
+    BOOST_TEST_MESSAGE("Property 13: Labyrinth signature algorithm matching");
     BOOST_TEST_MESSAGE("  - Testing that signature type must match key type");
     
     // Test that ECDSA signatures only verify with ECDSA keys
@@ -2134,7 +2134,7 @@ BOOST_AUTO_TEST_CASE(property13_hive_signature_algorithm_matching)
     }
 #endif
     
-    BOOST_TEST_MESSAGE("Property 13: Hive signature algorithm matching validated");
+    BOOST_TEST_MESSAGE("Property 13: Labyrinth signature algorithm matching validated");
     BOOST_TEST_MESSAGE("  - ECDSA signatures only verify with ECDSA keys");
 #if ENABLE_QUANTUM
     BOOST_TEST_MESSAGE("  - Quantum signatures only verify with quantum keys");
@@ -2144,11 +2144,11 @@ BOOST_AUTO_TEST_CASE(property13_hive_signature_algorithm_matching)
 #endif
 }
 
-// Test 87: Hive signature size detection (Req 4.1)
+// Test 87: Labyrinth signature size detection (Req 4.1)
 // Test that signature type can be detected by size
-BOOST_AUTO_TEST_CASE(hive_signature_size_detection)
+BOOST_AUTO_TEST_CASE(labyrinth_signature_size_detection)
 {
-    BOOST_TEST_MESSAGE("Testing Hive signature size detection");
+    BOOST_TEST_MESSAGE("Testing Labyrinth signature size detection");
     
     // ECDSA compact signatures are 65 bytes
     CKey ecdsaKey;
@@ -2178,7 +2178,7 @@ BOOST_AUTO_TEST_CASE(hive_signature_size_detection)
     BOOST_CHECK_LE(quantumSig.size(), 700u);
 #endif
     
-    BOOST_TEST_MESSAGE("Hive signature size detection validated");
+    BOOST_TEST_MESSAGE("Labyrinth signature size detection validated");
 }
 
 // Test 88: BCTKeyType enumeration values
@@ -2192,16 +2192,16 @@ BOOST_AUTO_TEST_CASE(bct_keytype_enumeration_values)
     BOOST_TEST_MESSAGE("BCTKeyType enumeration values validated");
 }
 
-// Test 89: Hive quantum support tests status summary
-BOOST_AUTO_TEST_CASE(hive_quantum_support_tests_status)
+// Test 89: Labyrinth quantum support tests status summary
+BOOST_AUTO_TEST_CASE(labyrinth_quantum_support_tests_status)
 {
-    BOOST_TEST_MESSAGE("Hive quantum support tests (Task 10.4) completed");
-    BOOST_TEST_MESSAGE("Property 12 (Hive dual signature support) validated");
-    BOOST_TEST_MESSAGE("Property 13 (Hive signature algorithm matching) validated");
+    BOOST_TEST_MESSAGE("Labyrinth quantum support tests (Task 10.4) completed");
+    BOOST_TEST_MESSAGE("Property 12 (Labyrinth dual signature support) validated");
+    BOOST_TEST_MESSAGE("Property 13 (Labyrinth signature algorithm matching) validated");
 #if ENABLE_QUANTUM
-    BOOST_TEST_MESSAGE("All Hive quantum support property tests passed");
+    BOOST_TEST_MESSAGE("All Labyrinth quantum support property tests passed");
 #else
-    BOOST_TEST_MESSAGE("Some Hive quantum tests skipped (--enable-quantum not set)");
+    BOOST_TEST_MESSAGE("Some Labyrinth quantum tests skipped (--enable-quantum not set)");
 #endif
     BOOST_CHECK(true);
 }

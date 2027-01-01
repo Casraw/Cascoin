@@ -2,14 +2,14 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
-#include <qt/beenftpage.h>
+#include <qt/mousenftpage.h>
 #include <qt/walletmodel.h>
 #include <qt/platformstyle.h>
 #include <qt/guiutil.h>
 #include <qt/bitcoinunits.h>
 #include <qt/rpcconsole.h>
 #include <qt/addresstablemodel.h>
-#include <qt/beenfttablemodel.h>
+#include <qt/mousenfttablemodel.h>
 #include <qt/safeinvoke.h>
 
 #include <QHeaderView>
@@ -29,58 +29,60 @@
 #include <QDialogButtonBox>
 #include <QSpinBox>
 #include <QFont>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QPointer>
 #include <thread>
 
-BeeNFTPage::BeeNFTPage(const PlatformStyle *_platformStyle, QWidget *parent) :
+MouseNFTPage::MouseNFTPage(const PlatformStyle *_platformStyle, QWidget *parent) :
     QWidget(parent),
     walletModel(0),
-    beeNFTModel(0),
+    mouseNFTModel(0),
     platformStyle(_platformStyle)
 {
     // BCTDatabaseSQLite is accessed via singleton - no initialization needed here
     setupUI();
 }
 
-BeeNFTPage::~BeeNFTPage()
+MouseNFTPage::~MouseNFTPage()
 {
     // BCTDatabaseSQLite is a singleton - no cleanup needed here
 }
 
-void BeeNFTPage::setModel(WalletModel *_walletModel)
+void MouseNFTPage::setModel(WalletModel *_walletModel)
 {
     this->walletModel = _walletModel;
     if (_walletModel) {
-        // Initialize bee NFT model
-        if (!beeNFTModel) {
-            beeNFTModel = new BeeNFTTableModel(_walletModel);
-            beeNFTView->setModel(beeNFTModel);
+        // Initialize mouse NFT model
+        if (!mouseNFTModel) {
+            mouseNFTModel = new MouseNFTTableModel(_walletModel);
+            mouseNFTView->setModel(mouseNFTModel);
             
             // Connect model signals
-            connect(beeNFTModel, SIGNAL(beeNFTsChanged()), this, SLOT(updateBeeNFTCombo()));
+            connect(mouseNFTModel, SIGNAL(mouseNFTsChanged()), this, SLOT(updateMouseNFTCombo()));
 
             // Connect selection after model is set
-            if (beeNFTView->selectionModel()) {
-                connect(beeNFTView->selectionModel(), SIGNAL(selectionChanged(QItemSelection,QItemSelection)),
-                        this, SLOT(onBeeNFTSelectionChanged()));
+            if (mouseNFTView->selectionModel()) {
+                connect(mouseNFTView->selectionModel(), SIGNAL(selectionChanged(QItemSelection,QItemSelection)),
+                        this, SLOT(onMouseNFTSelectionChanged()));
             }
 
             // Model is now fully wired — safe to start periodic updates
-            beeNFTModel->startUpdates();
+            mouseNFTModel->startUpdates();
         }
-        
-        updateBeeNFTCombo();
-        
+
+        updateMouseNFTCombo();
+
         // Delay async operations to give Qt event loop time to finish widget setup.
-        // refreshBeeNFTs and loadAvailableMice both spawn detached threads that post
+        // refreshMouseNFTs and loadAvailableMice both spawn detached threads that post
         // lambdas back via Qt::QueuedConnection — calling them too early can crash
         // if the model/view hierarchy isn't fully initialized yet.
-        QTimer::singleShot(500, this, SLOT(refreshBeeNFTs()));
+        QTimer::singleShot(500, this, SLOT(refreshMouseNFTs()));
         QTimer::singleShot(1000, this, SLOT(loadAvailableMice()));
     }
 }
 
-void BeeNFTPage::setupUI()
+void MouseNFTPage::setupUI()
 {
     setWindowTitle(tr("Mice NFTs"));
     
@@ -89,7 +91,7 @@ void BeeNFTPage::setupUI()
     // Create tab widget
     tabWidget = new QTabWidget(this);
     
-    // === Bee NFT List Tab ===
+    // === Mouse NFT List Tab ===
     listTab = new QWidget();
     QVBoxLayout *listLayout = new QVBoxLayout(listTab);
     
@@ -107,15 +109,15 @@ void BeeNFTPage::setupUI()
     
     listLayout->addLayout(controlsLayout);
     
-    // Bee NFT table
-    beeNFTView = new QTableView();
-    beeNFTView->setSelectionBehavior(QAbstractItemView::SelectRows);
-    beeNFTView->setSelectionMode(QAbstractItemView::SingleSelection);
-    beeNFTView->setAlternatingRowColors(true);
-    beeNFTView->setContextMenuPolicy(Qt::CustomContextMenu);
-    beeNFTView->setSortingEnabled(true);
+    // Mouse NFT table
+    mouseNFTView = new QTableView();
+    mouseNFTView->setSelectionBehavior(QAbstractItemView::SelectRows);
+    mouseNFTView->setSelectionMode(QAbstractItemView::SingleSelection);
+    mouseNFTView->setAlternatingRowColors(true);
+    mouseNFTView->setContextMenuPolicy(Qt::CustomContextMenu);
+    mouseNFTView->setSortingEnabled(true);
     
-    listLayout->addWidget(beeNFTView);
+    listLayout->addWidget(mouseNFTView);
     
     tabWidget->addTab(listTab, tr("My Mice NFTs"));
     
@@ -177,9 +179,9 @@ void BeeNFTPage::setupUI()
     
     // Mice NFT Selection
     transferGridLayout->addWidget(new QLabel(tr("Select Mice NFT:")), 0, 0);
-    beeNFTCombo = new QComboBox();
-    beeNFTCombo->setToolTip(tr("Select the mice NFT to transfer"));
-    transferGridLayout->addWidget(beeNFTCombo, 0, 1, 1, 2);
+    mouseNFTCombo = new QComboBox();
+    mouseNFTCombo->setToolTip(tr("Select the mice NFT to transfer"));
+    transferGridLayout->addWidget(mouseNFTCombo, 0, 1, 1, 2);
     
     // Recipient Address
     transferGridLayout->addWidget(new QLabel(tr("Recipient Address:")), 1, 0);
@@ -202,11 +204,11 @@ void BeeNFTPage::setupUI()
     mainLayout->addWidget(tabWidget);
     
     // Connect signals
-    connect(refreshButton, SIGNAL(clicked()), this, SLOT(refreshBeeNFTs()));
-    connect(detailsButton, SIGNAL(clicked()), this, SLOT(showBeeNFTDetails()));
+    connect(refreshButton, SIGNAL(clicked()), this, SLOT(refreshMouseNFTs()));
+    connect(detailsButton, SIGNAL(clicked()), this, SLOT(showMouseNFTDetails()));
     connect(refreshMiceButton, SIGNAL(clicked()), this, SLOT(loadAvailableMice()));
-    connect(tokenizeButton, SIGNAL(clicked()), this, SLOT(tokenizeBee()));
-    connect(transferButton, SIGNAL(clicked()), this, SLOT(transferBeeNFT()));
+    connect(tokenizeButton, SIGNAL(clicked()), this, SLOT(tokenizeMouse()));
+    connect(transferButton, SIGNAL(clicked()), this, SLOT(transferMouseNFT()));
     connect(generateAddressButton, SIGNAL(clicked()), this, SLOT(generateNewAddress()));
     
     // Initialize debouncing timer for checkbox state changes
@@ -218,7 +220,7 @@ void BeeNFTPage::setupUI()
         showExpiredCheckBox->setEnabled(false);
         showExpiredCheckBox->setText(tr("Show expired mice NFTs (updating...)"));
         
-        refreshBeeNFTs();
+        refreshMouseNFTs();
         
         // Re-enable checkbox after refresh
         showExpiredCheckBox->setEnabled(true);
@@ -250,7 +252,7 @@ void BeeNFTPage::setupUI()
     });
 }
 
-void BeeNFTPage::loadAvailableMice()
+void MouseNFTPage::loadAvailableMice()
 {
     if (!walletModel) {
         return;
@@ -265,7 +267,7 @@ void BeeNFTPage::loadAvailableMice()
     bctProgressBar->setValue(1);
 
     // Run RPC in background to avoid blocking UI
-    QPointer<BeeNFTPage> guard(this);
+    QPointer<MouseNFTPage> guard(this);
     std::thread([this, guard]() {
         // Inform splash that mice DB init starts
         uiInterface.ShowProgress("Mice DB initialisieren", 1, false);
@@ -361,7 +363,7 @@ void BeeNFTPage::loadAvailableMice()
                 bctProgressBar->setValue(100);
                 
                 // Also update the table model with the same real data
-                if (beeNFTModel) {
+                if (mouseNFTModel) {
                     updateTableModelWithRealData(jsonString);
                 }
             } else {
@@ -378,7 +380,7 @@ void BeeNFTPage::loadAvailableMice()
     }).detach();
 }
 
-void BeeNFTPage::loadAvailableMiceFromWallet()
+void MouseNFTPage::loadAvailableMiceFromWallet()
 {
     // Load BCTs from SQLite database (much faster than blockchain sync)
     
@@ -407,14 +409,14 @@ void BeeNFTPage::loadAvailableMiceFromWallet()
     for (const BCTRecord& bct : bctList) {
         matureBCTs++;
         
-        // Add BCT entry with bee count
+        // Add BCT entry with mouse count
         QString displayText = QString("BCT %1 — %2 mice available (mature)")
                            .arg(QString::fromStdString(bct.txid).left(8) + "...")
-                           .arg(bct.beeCount);
+                           .arg(bct.mouseCount);
         
         // Store BCT txid for tokenization
         mouseSelectionCombo->addItem(displayText, QString::fromStdString(bct.txid));
-        totalAvailableMice += bct.beeCount;
+        totalAvailableMice += bct.mouseCount;
     }
     
     // Insert summary at top
@@ -429,14 +431,14 @@ void BeeNFTPage::loadAvailableMiceFromWallet()
     }
 }
 
-void BeeNFTPage::loadSampleBCTData()
+void MouseNFTPage::loadSampleBCTData()
 {
     // Sample data is no longer needed - BCTDatabaseSQLite is populated from blockchain
     // This function is kept for compatibility but does nothing
-    LogPrintf("BeeNFTPage::loadSampleBCTData() - Sample data not needed with SQLite database\n");
+    LogPrintf("MouseNFTPage::loadSampleBCTData() - Sample data not needed with SQLite database\n");
 }
 
-void BeeNFTPage::tokenizeBee()
+void MouseNFTPage::tokenizeMouse()
 {
     if (!walletModel) {
         return;
@@ -460,7 +462,7 @@ void BeeNFTPage::tokenizeBee()
     showMouseSelectionDialog(selectedBctId, ownerAddress);
 }
 
-void BeeNFTPage::showMouseSelectionDialog(const QString& bctId, const QString& ownerAddress)
+void MouseNFTPage::showMouseSelectionDialog(const QString& bctId, const QString& ownerAddress)
 {
     // Create a simple confirmation dialog for complete BCT tokenization
     QDialog dialog(this);
@@ -497,12 +499,51 @@ void BeeNFTPage::showMouseSelectionDialog(const QString& bctId, const QString& o
         try {
             int totalMiceCount = 0;
             QString status = "";
+            bool dataLoaded = false;
+
+            // Primary: Query BCTDatabaseSQLite for the selected BCT
+            BCTDatabaseSQLite* bctDb = BCTDatabaseSQLite::instance();
+            if (bctDb && bctDb->isInitialized()) {
+                BCTRecord bctRecord = bctDb->getBCT(bctId.toStdString());
+                if (!bctRecord.txid.empty()) {
+                    totalMiceCount = bctRecord.mouseCount;
+                    status = QString::fromStdString(bctRecord.status);
+                    dataLoaded = true;
+                }
+            }
+
+            // Fallback: Query miceavailable RPC if SQLite didn't have the data
+            if (!dataLoaded) {
+                std::string rpcResult;
+                bool rpcOk = RPCConsole::RPCExecuteCommandLine(rpcResult, "miceavailable");
+                if (rpcOk && !rpcResult.empty()) {
+                    QJsonParseError parseError;
+                    QJsonDocument doc = QJsonDocument::fromJson(QString::fromStdString(rpcResult).toUtf8(), &parseError);
+                    if (parseError.error == QJsonParseError::NoError && doc.isArray()) {
+                        QJsonArray bctArray = doc.array();
+                        for (const QJsonValue& bctValue : bctArray) {
+                            if (!bctValue.isObject()) continue;
+                            QJsonObject bctObj = bctValue.toObject();
+                            if (bctObj["bct_txid"].toString() == bctId) {
+                                totalMiceCount = bctObj["total_mice"].toInt();
+                                status = bctObj["status"].toString();
+                                dataLoaded = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!dataLoaded) {
+                safeInvoke(QPointer<QObject>(infoGuard), [=]() {
+                    if (!infoGuard.isNull())
+                        infoGuard->setText(tr("Could not load BCT data. Please try again."));
+                });
+                return;
+            }
             
-            // TODO: Load actual BCT data from RPC
-            // For now, use sample data
-            totalMiceCount = 200000; // Sample: 200,000 total mice (realistic)
-            status = "mature";       // Sample status
-            
+            // Update UI on main thread
             // Update UI on main thread — guarded against dialog-closed-early
             safeInvoke(QPointer<QObject>(infoGuard), [=]() {
                 if (infoGuard.isNull() || buttonGuard.isNull()) return;
@@ -532,101 +573,7 @@ void BeeNFTPage::showMouseSelectionDialog(const QString& bctId, const QString& o
     }
 }
 
-void BeeNFTPage::executeTokenization(const QString& bctId, int mouseIndex, const QString& ownerAddress)
-{
-    QString message = tr("Are you sure you want to tokenize mouse #%1 from BCT %2?\n\n"
-                        "Owner: %3\n\n"
-                        "This will create a transferable NFT for this mouse.")
-                        .arg(mouseIndex)
-                        .arg(bctId.left(12) + "...")
-                        .arg(ownerAddress);
-    
-    QMessageBox::StandardButton reply = QMessageBox::question(this, tr("Confirm Tokenization"), 
-                                                             message,
-                                                             QMessageBox::Yes | QMessageBox::No);
-    
-    if (reply == QMessageBox::Yes) {
-        // Execute RPC command in background thread to avoid GUI blocking
-        QPointer<BeeNFTPage> guard(this);
-        std::thread([=, guard]() {
-            try {
-                // Use the native wallet functions instead of RPC for better integration
-                QString result = tr("Tokenization process initiated for mouse #%1 from BCT %2 to address %3")
-                               .arg(mouseIndex).arg(bctId.left(12) + "...").arg(ownerAddress);
-                
-                // Update UI on main thread
-                safeInvoke(guard, [=]() {
-                    QMessageBox::information(this, tr("Tokenization Started"), result);
-                    // Refresh the mice list after tokenization
-                    QTimer::singleShot(2000, this, SLOT(loadAvailableMice()));
-                });
-                
-            } catch (const std::exception& e) {
-                std::string msg = e.what();
-                safeInvoke(guard, [=]() {
-                    QMessageBox::warning(this, tr("RPC Error"), 
-                                       tr("Failed to execute tokenization: %1").arg(QString::fromStdString(msg)));
-                });
-            }
-        }).detach();
-    }
-}
-
-void BeeNFTPage::executeTokenizationBatch(const QString& bctId, int quantity, const QString& ownerAddress)
-{
-    QString message = tr("Are you sure you want to tokenize %1 mice from BCT %2?\n\n"
-                        "Owner: %3\n\n"
-                        "This will create %1 transferable NFTs for these mice.")
-                        .arg(quantity)
-                        .arg(bctId.left(12) + "...")
-                        .arg(ownerAddress);
-    
-    QMessageBox::StandardButton reply = QMessageBox::question(this, tr("Confirm Batch Tokenization"), 
-                                                             message,
-                                                             QMessageBox::Yes | QMessageBox::No);
-    
-    if (reply == QMessageBox::Yes) {
-        // Execute batch tokenization in background thread
-        QPointer<BeeNFTPage> guard(this);
-        std::thread([=, guard]() {
-            try {
-                QString result = tr("Batch tokenization started: %1 mice from BCT %2 to address %3\n\n"
-                                   "This may take a few moments to complete...")
-                               .arg(quantity)
-                               .arg(bctId.left(12) + "...")
-                               .arg(ownerAddress);
-                
-                // Update UI on main thread
-                safeInvoke(guard, [=]() {
-                    QMessageBox::information(this, tr("Batch Tokenization Started"), result);
-                    // Refresh the mice list after tokenization
-                    QTimer::singleShot(3000, this, SLOT(loadAvailableMice()));
-                });
-                
-                // TODO: Implement actual batch tokenization logic
-                // For now, simulate the process
-                std::this_thread::sleep_for(std::chrono::milliseconds(500));
-                
-                safeInvoke(guard, [=]() {
-                    QString completionMsg = tr("Batch tokenization completed!\n\n"
-                                              "%1 mice from BCT %2 have been tokenized.")
-                                            .arg(quantity)
-                                            .arg(bctId.left(12) + "...");
-                    QMessageBox::information(this, tr("Tokenization Complete"), completionMsg);
-                });
-                
-            } catch (const std::exception& e) {
-                std::string msg = e.what();
-                safeInvoke(guard, [=]() {
-                    QMessageBox::warning(this, tr("Batch Tokenization Error"), 
-                                       tr("Failed to execute batch tokenization: %1").arg(QString::fromStdString(msg)));
-                });
-            }
-        }).detach();
-    }
-}
-
-void BeeNFTPage::executeCompleteBCTTokenization(const QString& bctId, const QString& ownerAddress)
+void MouseNFTPage::executeCompleteBCTTokenization(const QString& bctId, const QString& ownerAddress)
 {
     QString message = tr("Are you sure you want to tokenize the complete BCT %1?\n\n"
                         "Owner: %2\n\n"
@@ -641,8 +588,8 @@ void BeeNFTPage::executeCompleteBCTTokenization(const QString& bctId, const QStr
     
     if (reply == QMessageBox::Yes) {
         // Execute complete BCT tokenization in background thread
-        QPointer<BeeNFTPage> guard(this);
-        std::thread([=, guard]() {
+        QPointer<MouseNFTPage> guard(this);
+        std::thread([=]() {
             try {
                 // Execute the real bctnftokenize RPC command for complete BCT tokenization
                 std::string rpcCommand = "bctnftokenize \"" + bctId.toStdString() + "\" \"" + ownerAddress.toStdString() + "\"";
@@ -660,7 +607,7 @@ void BeeNFTPage::executeCompleteBCTTokenization(const QString& bctId, const QStr
                         
                         // Refresh the BCT list after successful tokenization
                         QTimer::singleShot(1000, this, SLOT(loadAvailableMice()));
-                        QTimer::singleShot(1000, this, SLOT(refreshBeeNFTs()));
+                        QTimer::singleShot(1000, this, SLOT(refreshMouseNFTs()));
                     } else {
                         QString errorMsg = QString::fromStdString(rpcResult);
                         if (errorMsg.isEmpty()) {
@@ -682,17 +629,17 @@ void BeeNFTPage::executeCompleteBCTTokenization(const QString& bctId, const QStr
     }
 }
 
-void BeeNFTPage::transferBeeNFT()
+void MouseNFTPage::transferMouseNFT()
 {
     if (!walletModel) {
         return;
     }
     
-    QString beeNFTId = beeNFTCombo->currentData().toString();
+    QString mouseNFTId = mouseNFTCombo->currentData().toString();
     QString recipientAddress = recipientAddressEdit->text().trimmed();
     
     // Validate inputs
-    if (beeNFTId.isEmpty()) {
+    if (mouseNFTId.isEmpty()) {
         QMessageBox::warning(this, tr("Input Error"), tr("Please select a mice NFT to transfer."));
         return;
     }
@@ -712,18 +659,13 @@ void BeeNFTPage::transferBeeNFT()
                                                              QMessageBox::Yes | QMessageBox::No);
     
     if (reply == QMessageBox::Yes) {
-        // Call RPC to transfer mice NFT
-        QString rpcCommand = QString("micenftransfer \"%1\" \"%2\"")
-                            .arg(beeNFTId)
-                            .arg(recipientAddress);
-        
         // Execute transfer in background thread to avoid GUI blocking
-        QPointer<BeeNFTPage> guard(this);
-        std::thread([=, guard]() {
+        QPointer<MouseNFTPage> guard(this);
+        std::thread([=]() {
             try {
-                // Execute the real bctnftransfer RPC command
+                // Use bctnftransfer RPC for BCT NFT transfers
                 std::string rpcCommandStr = QString("bctnftransfer \"%1\" \"%2\"")
-                                           .arg(beeNFTId).arg(recipientAddress).toStdString();
+                                           .arg(mouseNFTId).arg(recipientAddress).toStdString();
                 std::string rpcResult;
                 bool success = RPCConsole::RPCExecuteCommandLine(rpcResult, rpcCommandStr);
                 
@@ -734,12 +676,12 @@ void BeeNFTPage::transferBeeNFT()
                                            "Transaction: %1\n\n"
                                            "NFT %2 has been transferred to %3")
                                        .arg(QString::fromStdString(rpcResult).left(64) + "...")
-                                       .arg(beeNFTId)
+                                       .arg(mouseNFTId)
                                        .arg(recipientAddress);
                         QMessageBox::information(this, tr("Transfer Complete"), result);
                         
                         // Refresh the NFT list after successful transfer
-                        QTimer::singleShot(1000, this, SLOT(refreshBeeNFTs()));
+                        QTimer::singleShot(1000, this, SLOT(refreshMouseNFTs()));
                     } else {
                         QString errorMsg = QString::fromStdString(rpcResult);
                         if (errorMsg.isEmpty()) {
@@ -761,109 +703,294 @@ void BeeNFTPage::transferBeeNFT()
     }
 }
 
-void BeeNFTPage::refreshBeeNFTs()
+void MouseNFTPage::refreshMouseNFTs()
 {
     if (!walletModel) {
         return;
     }
     
-    // Refresh bee NFT list by calling wallet functions
-    QPointer<BeeNFTPage> guard(this);
-    std::thread([this, guard]() {
+    // Refresh mouse NFT list by calling micenftlist RPC in background
+    bool showExpired = showExpiredCheckBox->isChecked();
+    QPointer<MouseNFTPage> guard(this);
+    std::thread([this, showExpired, guard]() {
         try {
-            // TODO: Implement actual wallet call to get owned NFTs
-            // For now, simulate loading some owned NFTs
-            
-            safeInvoke(guard, [this]() {
-                // Update both the combo and the table view
-                updateBeeNFTCombo();
-                
-                // Also update the table model with sample data (will be replaced with real data)
-                if (beeNFTModel) {
-                    // Trigger model update which will reload the data
-                    beeNFTModel->updateBeeNFTs();
+            std::string rpcResult;
+            std::string rpcCommand = showExpired ? "micenftlist true" : "micenftlist";
+            bool rpcOk = RPCConsole::RPCExecuteCommandLine(rpcResult, rpcCommand);
+
+            safeInvoke(guard, [this, rpcOk, rpcResult]() {
+                // Update the transfer combo
+                updateMouseNFTCombo();
+
+                if (!rpcOk) {
+                    // RPC failed — clear the model to show empty state (no crash)
+                    if (mouseNFTModel) {
+                        mouseNFTModel->updateMouseNFTListWithData(QList<MouseNFTRecord>());
+                    }
+                    return;
                 }
+
+                if (!mouseNFTModel) {
+                    return;
+                }
+
+                // Parse the JSON array from the micenftlist RPC result
+                QString jsonString = QString::fromStdString(rpcResult);
+                QJsonParseError parseError;
+                QJsonDocument doc = QJsonDocument::fromJson(jsonString.toUtf8(), &parseError);
+
+                if (parseError.error != QJsonParseError::NoError || !doc.isArray()) {
+                    // JSON parse error — clear the model and warn the user
+                    mouseNFTModel->updateMouseNFTListWithData(QList<MouseNFTRecord>());
+                    QMessageBox::warning(this, tr("Wallet Error"),
+                                       tr("Failed to parse NFT list: %1").arg(parseError.errorString()));
+                    return;
+                }
+
+                QJsonArray nftArray = doc.array();
+
+                if (nftArray.isEmpty()) {
+                    // Empty result — clear the model (informational empty state, no crash)
+                    mouseNFTModel->updateMouseNFTListWithData(QList<MouseNFTRecord>());
+                    return;
+                }
+
+                QList<MouseNFTRecord> records;
+
+                for (const QJsonValue& value : nftArray) {
+                    if (!value.isObject()) continue;
+
+                    QJsonObject nftObj = value.toObject();
+
+                    MouseNFTRecord record;
+                    record.mouseNFTId = nftObj["nft_id"].toString();
+                    if (record.mouseNFTId.isEmpty())
+                        record.mouseNFTId = nftObj["mice_nft_id"].toString();
+                    record.originalBCT = nftObj["original_bct"].toString();
+                    record.mouseIndex = nftObj["mouse_index"].toInt();
+                    record.currentOwner = nftObj["owner"].toString();
+                    record.status = nftObj["status"].toString();
+                    record.maturityHeight = nftObj["maturity_height"].toInt();
+                    record.expiryHeight = nftObj["expiry_height"].toInt();
+                    record.tokenizedHeight = nftObj["tokenized_height"].toInt();
+                    record.blocksLeft = nftObj["blocks_left"].toInt();
+
+                    records.append(record);
+                }
+
+                mouseNFTModel->updateMouseNFTListWithData(records);
             });
             
         } catch (const std::exception& e) {
-            std::string msg = e.what();
-            safeInvoke(guard, [this, msg]() {
+            std::string errMsg = e.what();
+            safeInvoke(guard, [this, errMsg]() {
+                if (mouseNFTModel) {
+                    mouseNFTModel->updateMouseNFTListWithData(QList<MouseNFTRecord>());
+                }
                 QMessageBox::warning(this, tr("Wallet Error"), 
-                                   tr("Failed to refresh NFT list: %1").arg(QString::fromStdString(msg)));
+                                   tr("Failed to refresh NFT list: %1").arg(QString::fromStdString(errMsg)));
+            });
+        } catch (...) {
+            safeInvoke(guard, [this]() {
+                if (mouseNFTModel) {
+                    mouseNFTModel->updateMouseNFTListWithData(QList<MouseNFTRecord>());
+                }
+                QMessageBox::warning(this, tr("Wallet Error"),
+                                   tr("Failed to refresh NFT list due to an unexpected error."));
             });
         }
     }).detach();
 }
 
-void BeeNFTPage::showBeeNFTDetails()
+void MouseNFTPage::showMouseNFTDetails()
 {
-    QModelIndexList selection = beeNFTView->selectionModel()->selectedRows();
+    QModelIndexList selection = mouseNFTView->selectionModel()->selectedRows();
     if (selection.isEmpty()) {
         return;
     }
-    
-    // TODO: Show detailed bee NFT information dialog
-    QMessageBox::information(this, tr("Mice NFT Details"), tr("Mice NFT details dialog will be implemented."));
+
+    // Extract the full NFT ID from the selected row (column 0, UserRole for untruncated value)
+    QModelIndex nftIdIndex = selection.first();
+    QModelIndex col0Index = mouseNFTView->model()->index(nftIdIndex.row(), 0);
+    QString nftId = col0Index.data(Qt::UserRole).toString();
+    if (nftId.isEmpty()) {
+        // Fallback: try ToolTipRole which contains the full ID in a formatted string
+        nftId = col0Index.data(Qt::EditRole).toString().remove("...");
+    }
+    if (nftId.isEmpty()) {
+        QMessageBox::warning(this, tr("Error"), tr("Could not determine NFT ID from selection."));
+        return;
+    }
+
+    // Call micenftinfo RPC in a background thread
+    QPointer<MouseNFTPage> guard(this);
+    std::thread([this, nftId, guard]() {
+        try {
+            std::string rpcResult;
+            std::string rpcCommand = "micenftinfo \"" + nftId.toStdString() + "\"";
+            bool rpcOk = RPCConsole::RPCExecuteCommandLine(rpcResult, rpcCommand);
+
+            // Pass the result to the main thread for dialog construction (task 7.2)
+            safeInvoke(guard, [this, rpcOk, rpcResult, nftId]() {
+                if (!rpcOk || rpcResult.empty()) {
+                    QMessageBox::warning(this, tr("NFT Details Error"),
+                                       tr("Failed to retrieve details for NFT %1.").arg(nftId));
+                    return;
+                }
+
+                // Parse the JSON response
+                QJsonParseError parseError;
+                QJsonDocument doc = QJsonDocument::fromJson(QString::fromStdString(rpcResult).toUtf8(), &parseError);
+                if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+                    QMessageBox::warning(this, tr("NFT Details Error"),
+                                       tr("Failed to parse NFT details: %1").arg(parseError.errorString()));
+                    return;
+                }
+
+                QJsonObject nftData = doc.object();
+                showMouseNFTDetailsDialog(nftData);
+            });
+
+        } catch (const std::exception& e) {
+            std::string errMsg = e.what();
+            safeInvoke(guard, [this, errMsg, nftId]() {
+                QMessageBox::warning(this, tr("NFT Details Error"),
+                                   tr("Failed to retrieve details for NFT %1: %2")
+                                   .arg(nftId).arg(QString::fromStdString(errMsg)));
+            });
+        } catch (...) {
+            safeInvoke(guard, [this, nftId]() {
+                QMessageBox::warning(this, tr("NFT Details Error"),
+                                   tr("An unexpected error occurred while retrieving details for NFT %1.").arg(nftId));
+            });
+        }
+    }).detach();
 }
 
-void BeeNFTPage::onBeeNFTSelectionChanged()
+void MouseNFTPage::onMouseNFTSelectionChanged()
 {
-    QModelIndexList selection = beeNFTView->selectionModel()->selectedRows();
+    QModelIndexList selection = mouseNFTView->selectionModel()->selectedRows();
     bool hasSelection = !selection.isEmpty();
     
     detailsButton->setEnabled(hasSelection);
 }
 
-void BeeNFTPage::updateBeeNFTCombo()
+void MouseNFTPage::updateMouseNFTCombo()
 {
-    beeNFTCombo->clear();
-    beeNFTCombo->addItem(tr("Select BCT NFT to transfer..."), "");
+    mouseNFTCombo->clear();
+    mouseNFTCombo->addItem(tr("Select BCT NFT to transfer..."), "");
     
     if (!walletModel) {
         return;
     }
     
-    // Load owned BCT NFTs in background thread
-    QPointer<BeeNFTPage> guard(this);
-    std::thread([this, guard]() {
+    // Load owned BCT NFTs using bctnftlist or micenftlist RPC
+    QPointer<MouseNFTPage> guard(this);
+    std::thread([=]() {
         try {
-            // TODO: Call actual RPC to get owned BCT NFTs
-            // For now, simulate some owned NFTs
-            QStringList ownedNFTs;
+            std::string rpcResult;
+            bool success = false;
             
-            // Simulate: Add some sample BCT NFTs that the user "owns"
-            ownedNFTs << "BCT-NFT: abc12345...def (200,000 mice)" << "Sample1";
-            ownedNFTs << "BCT-NFT: fed54321...abc (150,000 mice)" << "Sample2";
-            ownedNFTs << "BCT-NFT: 789abcde...xyz (250,000 mice)" << "Sample3";
+            // Try bctnftlist first, then fall back to micenftlist
+            try {
+                success = RPCConsole::RPCExecuteCommandLine(rpcResult, "micenftlist");
+            } catch (...) {
+                success = false;
+            }
             
             // Update UI on main thread
-            safeInvoke(guard, [this, ownedNFTs]() {
-                for (int i = 0; i < ownedNFTs.size(); i += 2) {
-                    if (i + 1 < ownedNFTs.size()) {
-                        QString displayText = ownedNFTs[i];
-                        QString nftId = ownedNFTs[i + 1];
-                        beeNFTCombo->addItem(displayText, nftId);
+            safeInvoke(guard, [=]() {
+                if (success && !rpcResult.empty() && rpcResult != "[\n]\n" && rpcResult != "[]") {
+                    // Parse JSON result
+                    QJsonParseError error;
+                    QJsonDocument doc = QJsonDocument::fromJson(QString::fromStdString(rpcResult).toUtf8(), &error);
+                    
+                    if (error.error == QJsonParseError::NoError && doc.isArray()) {
+                        QJsonArray nftArray = doc.array();
+                        for (const QJsonValue& value : nftArray) {
+                            if (value.isObject()) {
+                                QJsonObject nftObj = value.toObject();
+                                QString nftId = nftObj["mice_nft_id"].toString();
+                                if (nftId.isEmpty()) nftId = nftObj["nft_id"].toString();
+                                QString bctId = nftObj["original_bct"].toString();
+                                int totalMice = nftObj["total_mice"].toInt();
+                                QString status = nftObj["status"].toString();
+                                
+                                if (!nftId.isEmpty() && status != "expired") {
+                                    QString displayText = QString("BCT-NFT: %1 (%2 mice, %3)")
+                                                         .arg(nftId.left(12) + "...")
+                                                         .arg(totalMice)
+                                                         .arg(status);
+                                    mouseNFTCombo->addItem(displayText, nftId);
+                                }
+                            }
+                        }
                     }
                 }
                 
-                if (beeNFTCombo->count() == 1) {
-                    beeNFTCombo->addItem(tr("No BCT NFTs owned yet"), "");
+                // If no NFTs found from RPC, scan wallet for NFT transactions
+                if (mouseNFTCombo->count() <= 1 && walletModel) {
+                    // Scan wallet transactions for CASTOK outputs we own
+                    std::string scanResult;
+                    bool scanOk = false;
+                    try {
+                        scanOk = RPCConsole::RPCExecuteCommandLine(scanResult, "miceavailable");
+                    } catch (...) {
+                        scanOk = false;
+                    }
+                    
+                    if (scanOk && !scanResult.empty()) {
+                        QJsonParseError scanError;
+                        QJsonDocument scanDoc = QJsonDocument::fromJson(QString::fromStdString(scanResult).toUtf8(), &scanError);
+                        if (scanError.error == QJsonParseError::NoError && scanDoc.isArray()) {
+                            QJsonArray bctArray = scanDoc.array();
+                            for (const QJsonValue& bctValue : bctArray) {
+                                if (!bctValue.isObject()) continue;
+                                QJsonObject bct = bctValue.toObject();
+                                QString bctTxid = bct["bct_txid"].toString();
+                                int totalMice = bct["total_mice"].toInt();
+                                
+                                // Check for tokenized mice in this BCT
+                                QJsonArray availableMice = bct["available_mice"].toArray();
+                                for (const QJsonValue& mouseValue : availableMice) {
+                                    if (!mouseValue.isObject()) continue;
+                                    QJsonObject mouse = mouseValue.toObject();
+                                    bool alreadyTokenized = mouse["already_tokenized"].toBool();
+                                    if (alreadyTokenized) {
+                                        QString tokenTxid = mouse["token_txid"].toString();
+                                        int miceIndex = mouse["mouse_index"].toInt();
+                                        if (!tokenTxid.isEmpty()) {
+                                            QString displayText = QString("BCT-NFT: %1 (mouse #%2 from BCT %3)")
+                                                                 .arg(tokenTxid.left(12) + "...")
+                                                                 .arg(miceIndex)
+                                                                 .arg(bctTxid.left(8) + "...");
+                                            mouseNFTCombo->addItem(displayText, tokenTxid);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 
-                transferButton->setEnabled(beeNFTCombo->count() > 2);
+                if (mouseNFTCombo->count() <= 1) {
+                    mouseNFTCombo->addItem(tr("No BCT NFTs owned yet"), "");
+                }
+                
+                transferButton->setEnabled(mouseNFTCombo->count() > 1);
             });
             
         } catch (const std::exception& e) {
             std::string msg = e.what();
-            safeInvoke(guard, [this, msg]() {
-                beeNFTCombo->addItem(tr("Error loading NFTs: %1").arg(QString::fromStdString(msg)), "");
+            safeInvoke(guard, [=]() {
+                mouseNFTCombo->addItem(tr("Error loading NFTs: %1").arg(QString::fromStdString(msg)), "");
                 transferButton->setEnabled(false);
             });
         }
     }).detach();
 }
 
-void BeeNFTPage::generateNewAddress()
+void MouseNFTPage::generateNewAddress()
 {
     if (!walletModel) {
         return;
@@ -885,9 +1012,9 @@ void BeeNFTPage::generateNewAddress()
     }
 }
 
-void BeeNFTPage::updateTableModelWithRealData(const QString& jsonString)
+void MouseNFTPage::updateTableModelWithRealData(const QString& jsonString)
 {
-    if (!beeNFTModel) return;
+    if (!mouseNFTModel) return;
     
     QJsonParseError error;
     QJsonDocument doc = QJsonDocument::fromJson(jsonString.toUtf8(), &error);
@@ -898,7 +1025,7 @@ void BeeNFTPage::updateTableModelWithRealData(const QString& jsonString)
     
     // Clear current model data and add real BCT data
     QJsonArray bctArray = doc.array();
-    QList<BeeNFTRecord> newRecords;
+    QList<MouseNFTRecord> newRecords;
     
     for (const QJsonValue& bctValue : bctArray) {
         if (!bctValue.isObject()) continue;
@@ -919,11 +1046,11 @@ void BeeNFTPage::updateTableModelWithRealData(const QString& jsonString)
             
             // Only show mice that have been tokenized (are actual NFTs)
             if (alreadyTokenized) {
-                BeeNFTRecord record;
+                MouseNFTRecord record;
                 int miceIndex = mouse["mice_index"].toInt();
-                record.beeNFTId = QString("mice-nft-%1-%2").arg(bctTxid.left(8)).arg(miceIndex);
+                record.mouseNFTId = QString("mice-nft-%1-%2").arg(bctTxid.left(8)).arg(miceIndex);
                 record.originalBCT = bctTxid;
-                record.beeIndex = miceIndex;
+                record.mouseIndex = miceIndex;
                 record.currentOwner = mouse["owner"].toString();
                 record.status = status == "mature" ? "mature" : "immature";
                 record.maturityHeight = bct["maturity_height"].toInt();
@@ -937,18 +1064,100 @@ void BeeNFTPage::updateTableModelWithRealData(const QString& jsonString)
     }
     
     // Update the model with real data
-    beeNFTModel->updateBeeNFTListWithData(newRecords);
+    mouseNFTModel->updateMouseNFTListWithData(newRecords);
 }
 
-void BeeNFTPage::loadRealNFTData()
+void MouseNFTPage::showMouseNFTDetailsDialog(const QJsonObject& nftData)
+{
+    QDialog *dialog = new QDialog(this);
+    dialog->setWindowTitle(tr("Mouse NFT Details"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->resize(520, 0); // width hint; height will adjust to content
+
+    QVBoxLayout *mainLayout = new QVBoxLayout(dialog);
+
+    // --- Grid of NFT fields ---
+    QGridLayout *grid = new QGridLayout();
+    int row = 0;
+
+    auto addField = [&](const QString& label, const QString& value) {
+        QLabel *lbl = new QLabel(QString("<b>%1:</b>").arg(label));
+        QLabel *val = new QLabel(value);
+        val->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        val->setWordWrap(true);
+        grid->addWidget(lbl, row, 0, Qt::AlignTop);
+        grid->addWidget(val, row, 1);
+        ++row;
+        return val; // return so caller can style it
+    };
+
+    addField(tr("NFT ID"),          nftData["mice_nft_id"].toString());
+    addField(tr("Original BCT"),    nftData["original_bct"].toString());
+    addField(tr("Mouse Index"),     QString::number(nftData["mouse_index"].toInt()));
+    addField(tr("Current Owner"),   nftData["current_owner"].toString());
+
+    // Status with color coding
+    QString status = nftData["status"].toString();
+    QLabel *statusLabel = addField(tr("Status"), status);
+    if (status == "mature") {
+        statusLabel->setStyleSheet("QLabel { color: green; font-weight: bold; }");
+    } else if (status == "immature") {
+        statusLabel->setStyleSheet("QLabel { color: #cc8800; font-weight: bold; }"); // yellow/orange
+    } else if (status == "expired") {
+        statusLabel->setStyleSheet("QLabel { color: red; font-weight: bold; }");
+    }
+
+    addField(tr("Maturity Height"), QString::number(nftData["maturity_height"].toInt()));
+    addField(tr("Expiry Height"),   QString::number(nftData["expiry_height"].toInt()));
+    addField(tr("Blocks Remaining"),QString::number(nftData["blocks_left"].toInt()));
+
+    mainLayout->addLayout(grid);
+
+    // --- Transfer history table (if present) ---
+    if (nftData.contains("transfer_history") && nftData["transfer_history"].isArray()) {
+        QJsonArray history = nftData["transfer_history"].toArray();
+        if (!history.isEmpty()) {
+            QLabel *historyLabel = new QLabel(tr("<b>Transfer History</b>"));
+            mainLayout->addSpacing(8);
+            mainLayout->addWidget(historyLabel);
+
+            QTableWidget *table = new QTableWidget(history.size(), 4, dialog);
+            table->setHorizontalHeaderLabels({tr("From"), tr("To"), tr("Height"), tr("TxID")});
+            table->horizontalHeader()->setStretchLastSection(true);
+            table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+            table->setSelectionBehavior(QAbstractItemView::SelectRows);
+            table->verticalHeader()->setVisible(false);
+
+            for (int i = 0; i < history.size(); ++i) {
+                QJsonObject entry = history[i].toObject();
+                table->setItem(i, 0, new QTableWidgetItem(entry["from"].toString()));
+                table->setItem(i, 1, new QTableWidgetItem(entry["to"].toString()));
+                table->setItem(i, 2, new QTableWidgetItem(QString::number(entry["height"].toInt())));
+                table->setItem(i, 3, new QTableWidgetItem(entry["txid"].toString()));
+            }
+
+            table->resizeColumnsToContents();
+            mainLayout->addWidget(table);
+        }
+    }
+
+    // --- Close button ---
+    QDialogButtonBox *buttonBox = new QDialogButtonBox(QDialogButtonBox::Close);
+    connect(buttonBox, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    mainLayout->addWidget(buttonBox);
+
+    dialog->exec();
+}
+
+void MouseNFTPage::loadRealNFTData()
 {
     if (!walletModel) {
         return;
     }
     
     // Execute bctnftlist RPC command to get real NFT data
-    QPointer<BeeNFTPage> guard(this);
-    std::thread([this, guard]() {
+    QPointer<MouseNFTPage> guard(this);
+    std::thread([=]() {
         try {
             std::string resultStr;
             bool success = false;
@@ -980,16 +1189,16 @@ void BeeNFTPage::loadRealNFTData()
                 
                 if (error.error == QJsonParseError::NoError && doc.isArray()) {
                     QJsonArray nftArray = doc.array();
-                    QList<BeeNFTRecord> nftRecords;
+                    QList<MouseNFTRecord> nftRecords;
                     
                     for (const QJsonValue& value : nftArray) {
                         if (value.isObject()) {
                             QJsonObject nftObj = value.toObject();
                             
-                            BeeNFTRecord record;
-                            record.beeNFTId = nftObj["nft_id"].toString();
+                            MouseNFTRecord record;
+                            record.mouseNFTId = nftObj["nft_id"].toString();
                             record.originalBCT = nftObj["original_bct"].toString();
-                            record.beeIndex = nftObj["total_mice"].toInt();
+                            record.mouseIndex = nftObj["total_mice"].toInt();
                             record.currentOwner = nftObj["owner"].toString();
                             record.status = nftObj["status"].toString();
                             record.maturityHeight = nftObj["maturity_height"].toInt();
@@ -1003,8 +1212,8 @@ void BeeNFTPage::loadRealNFTData()
                     
                     // Update UI on main thread
                     safeInvoke(guard, [=]() {
-                        if (beeNFTModel) {
-                            beeNFTModel->updateBeeNFTListWithData(nftRecords);
+                        if (mouseNFTModel) {
+                            mouseNFTModel->updateMouseNFTListWithData(nftRecords);
                         }
                     });
                 }

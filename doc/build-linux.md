@@ -54,6 +54,9 @@ make -j$(nproc)
 Qt6 tools are in different locations on Debian 13:
 
 ```bash
+cd /path/to/Cascoin
+./autogen.sh
+
 ./configure \
   --with-gui=qt6 \
   --enable-wallet \
