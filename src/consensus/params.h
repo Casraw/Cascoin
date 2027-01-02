@@ -21,10 +21,12 @@ enum DeploymentPos
     DEPLOYMENT_TESTDUMMY,
     DEPLOYMENT_CSV, // Deployment of BIP68, BIP112, and BIP113.
     DEPLOYMENT_SEGWIT, // Deployment of BIP141, BIP143, and BIP147.
-    DEPLOYMENT_HIVE,        // Cascoin: Hive: Deployment
-    DEPLOYMENT_HIVE_1_1,    // Cascoin: Hive: 1.1 Deployment
-    DEPLOYMENT_MINOTAURX,   // Cascoin: MinotaurX+Hive1.2: Deployment
+    DEPLOYMENT_LABYRINTH,        // Cascoin: Labyrinth: Deployment
+    DEPLOYMENT_LABYRINTH_1_1,    // Cascoin: Labyrinth: 1.1 Deployment
+    DEPLOYMENT_MINOTAURX,   // Cascoin: MinotaurX+Labyrinth1.2: Deployment
     DEPLOYMENT_RIALTO,      // Cascoin: Rialto: Deployment
+    DEPLOYMENT_CVM_EVM,     // Cascoin: CVM-EVM: Deployment of enhanced CVM with EVM compatibility and trust-aware features
+    DEPLOYMENT_QUANTUM,     // Cascoin: Quantum: Deployment of FALCON-512 post-quantum cryptography (witness version 2)
 
     // NOTE: Also add new deployments to VersionBitsDeploymentInfo in versionbits.cpp
     MAX_VERSION_BITS_DEPLOYMENTS
@@ -93,33 +95,33 @@ struct Params {
     CAmount premineAmount;              // Premine amount
     CScript premineOutputScript;        // Premine output script
 
-    // Cascoin: Hive-related consensus params
-    CAmount minBeeCost;                 // Minimum cost of a bee, used when no more block rewards
-    int beeCostFactor;                  // Bee cost is block_reward/beeCostFactor
-    std::string beeCreationAddress;     // Unspendable address for bee creation
-    std::string hiveCommunityAddress;   // Community fund address
+    // Cascoin: Labyrinth-related consensus params
+    CAmount minMouseCost;                 // Minimum cost of a mouse, used when no more block rewards
+    int mouseCostFactor;                  // Mouse cost is block_reward/mouseCostFactor
+    std::string mouseCreationAddress;     // Unspendable address for mouse creation
+    std::string labyrinthCommunityAddress;   // Community fund address
     int communityContribFactor;         // Optionally, donate bct_value/maxCommunityContribFactor to community fund
-    int beeGestationBlocks;             // The number of blocks for a new bee to mature
-    int beeLifespanBlocks;              // The number of blocks a bee lives for after maturation
-    uint256 powLimitHive;               // Highest (easiest) bee hash target
-    uint32_t hiveNonceMarker;           // Nonce marker for hivemined blocks
-    int minHiveCheckBlock;              // Don't bother checking below this height for Hive blocks (not used for consensus/validation checks, just efficiency when looking for potential BCTs)
-    int hiveTargetAdjustAggression;     // Snap speed for bee hash target adjustment EMA
-    int hiveBlockSpacingTarget;         // Target Hive block frequency (1 out of this many blocks should be Hive)
-    int hiveBlockSpacingTargetTypical;  // Observed Hive block frequency (1 out of this many blocks are observed to be Hive)
-    int hiveBlockSpacingTargetTypical_1_1; // Observed Hive block frequency in Hive 1.1 (1 out of this many blocks are observed to be Hive)
+    int mouseGestationBlocks;             // The number of blocks for a new mouse to mature
+    int mouseLifespanBlocks;              // The number of blocks a mouse lives for after maturation
+    uint256 powLimitLabyrinth;               // Highest (easiest) mouse hash target
+    uint32_t labyrinthNonceMarker;           // Nonce marker for labyrinthmined blocks
+    int minLabyrinthCheckBlock;              // Don't bother checking below this height for Labyrinth blocks (not used for consensus/validation checks, just efficiency when looking for potential BCTs)
+    int labyrinthTargetAdjustAggression;     // Snap speed for mouse hash target adjustment EMA
+    int labyrinthBlockSpacingTarget;         // Target Labyrinth block frequency (1 out of this many blocks should be Labyrinth)
+    int labyrinthBlockSpacingTargetTypical;  // Observed Labyrinth block frequency (1 out of this many blocks are observed to be Labyrinth)
+    int labyrinthBlockSpacingTargetTypical_1_1; // Observed Labyrinth block frequency in Labyrinth 1.1 (1 out of this many blocks are observed to be Labyrinth)
 
-    // Cascoin: Hive 1.1-related consensus fields
-    int minK;                           // Minimum chainwork scale for Hive blocks (see Hive whitepaper section 5)
-    int maxK;                           // Maximum chainwork scale for Hive blocks (see Hive whitepaper section 5)
-    double maxHiveDiff;                 // Hive difficulty at which max chainwork bonus is awarded
+    // Cascoin: Labyrinth 1.1-related consensus fields
+    int minK;                           // Minimum chainwork scale for Labyrinth blocks (see Labyrinth whitepaper section 5)
+    int maxK;                           // Maximum chainwork scale for Labyrinth blocks (see Labyrinth whitepaper section 5)
+    double maxLabyrinthDiff;                 // Labyrinth difficulty at which max chainwork bonus is awarded
     int maxKPow;                        // Maximum chainwork scale for PoW blocks
-    double powSplit1;                   // Below this Hive difficulty threshold, PoW block chainwork bonus is halved
-    double powSplit2;                   // Below this Hive difficulty threshold, PoW block chainwork bonus is halved again
-    int maxConsecutiveHiveBlocks;       // Maximum hive blocks that can occur consecutively before a PoW block is required
-    int hiveDifficultyWindow;           // How many blocks the SMA averages over in hive difficulty adjust
+    double powSplit1;                   // Below this Labyrinth difficulty threshold, PoW block chainwork bonus is halved
+    double powSplit2;                   // Below this Labyrinth difficulty threshold, PoW block chainwork bonus is halved again
+    int maxConsecutiveLabyrinthBlocks;       // Maximum labyrinth blocks that can occur consecutively before a PoW block is required
+    int labyrinthDifficultyWindow;           // How many blocks the SMA averages over in labyrinth difficulty adjust
 
-    // Cascoin: MinotaurX+Hive1.2-related consensus fields
+    // Cascoin: MinotaurX+Labyrinth1.2-related consensus fields
     int64_t lwmaAveragingWindow;        // Averaging window size for LWMA diff adjust
     std::vector<uint256> powTypeLimits; // Limits for each pow type (with future-proofing space; can't pick up NUM_BLOCK_TYPES here)
 
@@ -130,6 +132,49 @@ struct Params {
     CAmount nickCreationCostStandard;
     CAmount nickCreationAntiDust;       // Portion of creation cost burnt in 2nd output
     //uint256 firstRialtoBlock;         // First block to consider for Rialto registrations (only required if launching without a UASF)
+
+    // Cascoin: CVM (Cascoin Virtual Machine) related consensus fields
+    int cvmActivationHeight;            // Block height at which CVM activates
+    uint64_t cvmMaxGasPerBlock;         // Maximum gas allowed per block
+    uint64_t cvmMaxGasPerTx;            // Maximum gas allowed per transaction
+    uint64_t cvmMaxCodeSize;            // Maximum contract bytecode size
+
+    // Cascoin: L2 (Layer 2 burn-and-mint) related consensus fields
+    int l2ActivationHeight;             // Block height at which L2 L1-anchoring (L2COMMIT/L2FORCE) and burn-minting activate
+
+    // Cascoin: CVM per-block subsidy maximum activation. The subsidy-max rule
+    // (bugfix 2.1) is a newer, stricter consensus rule; enforcing it from the
+    // original CVM activation height would retroactively invalidate historical
+    // blocks that were valid when mined. Gate it behind this (later) height so
+    // existing chain history stays valid and the cap only applies to new blocks.
+    int cvmSubsidyMaxActivationHeight;  // Block height at which the CVM per-block subsidy maximum is enforced
+
+    // Cascoin: CVM opcode-completion activation. Two native opcodes were
+    // declared and gas-costed but not functional: OP_PUBKEY (no handler, which
+    // aborted the program) and OP_CALL (the callee was never executed, so the
+    // call always reported failure). Making them work changes the observable
+    // outcome of any contract that uses them, so the new behaviour is gated
+    // behind this height to keep already-validated history reproducible.
+    // Below the height both opcodes keep their previous outcome, but as a clean
+    // deterministic failure rather than an abort with no error.
+    int cvmOpcodeV2ActivationHeight;    // Block height at which OP_PUBKEY and cross-contract OP_CALL become functional
+
+    // Cascoin: HAT v2 validator-payment enforcement. The 70/30 coinbase split
+    // between miner and validators is only advisory until this height, after
+    // which a block with incorrect validator payments is rejected.
+    int cvmValidatorPaymentActivationHeight;
+    
+    // Cascoin: Anti-Scam Reputation System (ASRS) related consensus fields
+    int asrsActivationHeight;           // Block height at which ASRS activates
+    int64_t asrsMinVotingPower;         // Minimum voting power required to vote
+    int64_t asrsMaxScoreChange;         // Maximum reputation score change per vote
+    
+    // Cascoin: Post-Quantum Cryptography (PQC) related consensus fields
+    // Requirements: 6.1, 6.2, 6.3, 6.6 (soft fork activation heights)
+    int quantumActivationHeight;        // Block height at which quantum features activate (mainnet: 350000)
+    size_t maxQuantumSignatureSize;     // Maximum FALCON-512 signature size (700 bytes)
+    size_t maxQuantumPubKeySize;        // Maximum FALCON-512 public key size (897 bytes)
+    uint64_t cvmQuantumVerifyGas;       // Gas cost for VERIFY_SIG_QUANTUM in CVM (3000)
 };
 } // namespace Consensus
 

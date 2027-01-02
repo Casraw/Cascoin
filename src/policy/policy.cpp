@@ -14,8 +14,63 @@
 #include <util.h>
 #include <utilstrencodings.h>
 
-#include <chainparams.h>    // Cascoin: Hive
-#include <base58.h>    // Cascoin: Hive
+#include <chainparams.h>    // Cascoin: Labyrinth
+#include <base58.h>    // Cascoin: Labyrinth
+#include <cvm/softfork.h>  // Cascoin: CVM OP_RETURN
+#include <pubkey.h>                 // Cascoin: Quantum - consensus size limits
+#include <quantum_registry_fwd.h>   // Cascoin: Quantum - ParseQuantumWitness, markers
+
+// Cascoin: policy must never be looser than consensus for quantum signatures.
+static_assert(MAX_QUANTUM_SIGNATURE_SIZE <= CPubKey::MAX_QUANTUM_SIGNATURE_SIZE,
+              "quantum signature relay policy is looser than the consensus limit");
+
+/**
+ * Cascoin: Quantum - is this witness-version-2 witness stack standard?
+ *
+ * VerifyWitnessV2Quantum() accepts TWO shapes, so policy has to accept both.
+ * Requiring exactly 2 items (as this code used to) made the compact registry
+ * form consensus-valid but unrelayable, which defeated the entire purpose of the
+ * FALCON pubkey registry: a 0x52 reference spend saves ~55% of the witness bytes
+ * but could never reach a miner through the mempool.
+ *
+ *   1 stack item : [0x51][pubkey 897][sig]      registration form
+ *                  [0x52][pubkeyHash 32][sig]   reference form
+ *   2 stack items: [sig][pubkey 897]             self-contained form
+ *
+ * The layout of the 1-item form is delegated to ParseQuantumWitness(), the same
+ * parser consensus uses, so policy cannot drift from consensus if the encoding
+ * changes.
+ */
+static bool IsStandardQuantumWitnessStack(const CScriptWitness& scriptWitness)
+{
+    const std::vector<std::vector<unsigned char>>& stack = scriptWitness.stack;
+
+    if (stack.size() == 1) {
+        if (stack[0].empty()) return false;
+        const uint8_t marker = stack[0][0];
+        if (marker != QUANTUM_WITNESS_MARKER_REGISTRATION &&
+            marker != QUANTUM_WITNESS_MARKER_REFERENCE) {
+            return false;
+        }
+        const QuantumWitnessData parsed = ParseQuantumWitness(stack);
+        if (!parsed.isValid) return false;
+        if (parsed.signature.empty()) return false;
+        if (parsed.signature.size() > MAX_QUANTUM_SIGNATURE_SIZE) return false;
+        if (parsed.isRegistration && parsed.pubkey.size() != QUANTUM_PUBLIC_KEY_SIZE) return false;
+        return true;
+    }
+
+    if (stack.size() == 2) {
+        const std::vector<unsigned char>& signature = stack[0];
+        const std::vector<unsigned char>& pubkey = stack[1];
+        if (signature.empty()) return false;
+        if (signature.size() > MAX_QUANTUM_SIGNATURE_SIZE) return false;
+        if (pubkey.size() != QUANTUM_PUBLIC_KEY_SIZE) return false;
+        return true;
+    }
+
+    return false;
+}
 
 CAmount GetDustThreshold(const CTxOut& txout, const CFeeRate& dustRelayFeeIn)
 {
@@ -120,16 +175,16 @@ bool IsStandardTx(const CTransaction& tx, std::string& reason, const bool witnes
     unsigned int nDataOut = 0;
     txnouttype whichType;
 
-    const Consensus::Params& consensusParams = Params().GetConsensus();     // Cascoin: Hive
-    CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.beeCreationAddress));   // Cascoin: Hive
+    const Consensus::Params& consensusParams = Params().GetConsensus();     // Cascoin: Labyrinth
+    CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.mouseCreationAddress));   // Cascoin: Labyrinth
 
-    // Check if this transaction might be a bee creation transaction by looking at all outputs
+    // Check if this transaction might be a mouse creation transaction by looking at all outputs
     for (const CTxOut& txout : tx.vout) {
-        // Special handling for bee creation transactions
+        // Special handling for mouse creation transactions
         if (txout.scriptPubKey.size() >= 2 && 
             txout.scriptPubKey[0] == OP_RETURN && 
-            txout.scriptPubKey[1] == OP_BEE) {
-            // Accept any transaction with OP_RETURN OP_BEE marker as standard
+            txout.scriptPubKey[1] == OP_MOUSE) {
+            // Accept any transaction with OP_RETURN OP_MOUSE marker as standard
             // This helps bootstrap The Labyrinth mining system
             return true;
         }
@@ -147,9 +202,15 @@ bool IsStandardTx(const CTransaction& tx, std::string& reason, const bool witnes
             }
         }
         
+        // Special handling for CVM transactions (contract deploy/call/etc.)
+        // CVM OP_RETURN outputs can be larger than standard 80 bytes
+        if (CVM::IsCVMOpReturn(txout)) {
+            return true;
+        }
+        
         // Standard BCT check
-        if (CScript::IsBCTScript(txout.scriptPubKey, scriptPubKeyBCF))      // Cascoin: Hive
-            return true;                                                    // Cascoin: Hive
+        if (CScript::IsBCTScript(txout.scriptPubKey, scriptPubKeyBCF))      // Cascoin: Labyrinth
+            return true;                                                    // Cascoin: Labyrinth
 
         // Cascoin: Rialto: Not needed :) Nick registrations are valid transactions to unupgraded clients.
         //if (tx.IsNCT(consensusParams, scriptPubKeyNCF))                   // Cascoin: Rialto
@@ -278,6 +339,14 @@ bool IsWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
                     return false;
             }
         }
+        
+        // Cascoin: Check witness version 2 (quantum) standard limits.
+        // Accepts both the self-contained and the compact registry witness form.
+        // Requirements: 9.7 (per-signature size limit)
+        if (witnessversion == 2 && witnessprogram.size() == 32) {
+            if (!IsStandardQuantumWitnessStack(tx.vin[i].scriptWitness))
+                return false;
+        }
     }
     return true;
 }
@@ -294,4 +363,125 @@ int64_t GetVirtualTransactionSize(int64_t nWeight, int64_t nSigOpCost)
 int64_t GetVirtualTransactionSize(const CTransaction& tx, int64_t nSigOpCost)
 {
     return GetVirtualTransactionSize(GetTransactionWeight(tx), nSigOpCost);
+}
+
+/**
+ * Cascoin: Check if a transaction contains quantum (witness version 2) signatures.
+ * This is used for fee estimation and relay filtering.
+ * Requirements: 9.6 (include quantum signature size in vsize calculation)
+ */
+bool HasQuantumSignatures(const CTransaction& tx)
+{
+    for (const CTxIn& txin : tx.vin) {
+        if (txin.scriptWitness.IsNull())
+            continue;
+
+        // Compact registry form: a single stack item tagged 0x51 / 0x52. This was
+        // previously not detected at all, so reference spends were invisible to
+        // every caller of this function (fee estimation, relay filtering).
+        if (txin.scriptWitness.stack.size() == 1 && !txin.scriptWitness.stack[0].empty()) {
+            const uint8_t marker = txin.scriptWitness.stack[0][0];
+            if (marker == QUANTUM_WITNESS_MARKER_REGISTRATION ||
+                marker == QUANTUM_WITNESS_MARKER_REFERENCE) {
+                return true;
+            }
+        }
+
+        // Self-contained form: exactly 2 stack items [signature, pubkey]
+        // where pubkey is 897 bytes (FALCON-512).
+        if (txin.scriptWitness.stack.size() == 2) {
+            const std::vector<unsigned char>& pubkey = txin.scriptWitness.stack[1];
+            if (pubkey.size() == QUANTUM_PUBLIC_KEY_SIZE) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ * Cascoin: Calculate the quantum signature overhead for fee estimation.
+ * Quantum signatures are larger than ECDSA signatures, so we need to account
+ * for this in fee estimation.
+ * Requirements: 9.6 (include quantum signature size in vsize calculation)
+ * 
+ * @param[in] tx The transaction to analyze
+ * @return The additional virtual size overhead from quantum signatures
+ */
+int64_t GetQuantumSignatureOverhead(const CTransaction& tx)
+{
+    int64_t overhead = 0;
+    
+    for (const CTxIn& txin : tx.vin) {
+        if (txin.scriptWitness.IsNull())
+            continue;
+        
+        // Check if this is a quantum witness (2 stack items with 897-byte pubkey)
+        if (txin.scriptWitness.stack.size() == 2) {
+            const std::vector<unsigned char>& pubkey = txin.scriptWitness.stack[1];
+            if (pubkey.size() == QUANTUM_PUBLIC_KEY_SIZE) {
+                // Quantum signature overhead compared to typical ECDSA:
+                // ECDSA: ~72 byte signature + 33 byte pubkey = ~105 bytes
+                // Quantum: ~666 byte signature + 897 byte pubkey = ~1563 bytes
+                // Overhead: ~1458 bytes per quantum input
+                // 
+                // However, witness data already has 4x discount in weight calculation,
+                // so we don't need additional overhead here - the weight calculation
+                // already accounts for the larger signature size.
+                // 
+                // This function returns 0 because GetTransactionWeight() already
+                // includes the full witness data size in its calculation.
+                overhead += 0;
+            }
+        }
+    }
+    
+    return overhead;
+}
+
+/**
+ * Cascoin: Check if quantum witness data is within standard limits.
+ * Requirements: 9.7 (enforce maximum 1024 bytes per signature)
+ * 
+ * @param[in] tx The transaction to check
+ * @param[in] mapInputs Map of previous transaction outputs
+ * @return true if all quantum witnesses are within standard limits
+ */
+bool IsQuantumWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
+{
+    if (tx.IsCoinBase())
+        return true;
+    
+    for (unsigned int i = 0; i < tx.vin.size(); i++) {
+        if (tx.vin[i].scriptWitness.IsNull())
+            continue;
+        
+        const CTxOut& prev = mapInputs.AccessCoin(tx.vin[i].prevout).out;
+        CScript prevScript = prev.scriptPubKey;
+        
+        // Handle P2SH-wrapped witness
+        if (prevScript.IsPayToScriptHash()) {
+            std::vector<std::vector<unsigned char>> stack;
+            if (!EvalScript(stack, tx.vin[i].scriptSig, SCRIPT_VERIFY_NONE, BaseSignatureChecker(), SIGVERSION_BASE))
+                return false;
+            if (stack.empty())
+                return false;
+            prevScript = CScript(stack.back().begin(), stack.back().end());
+        }
+        
+        int witnessversion = 0;
+        std::vector<unsigned char> witnessprogram;
+        
+        if (!prevScript.IsWitnessProgram(witnessversion, witnessprogram))
+            continue;
+        
+        // Check witness version 2 (quantum) standard limits. Both the
+        // self-contained and the compact registry witness form are standard.
+        if (witnessversion == 2 && witnessprogram.size() == 32) {
+            if (!IsStandardQuantumWitnessStack(tx.vin[i].scriptWitness))
+                return false;
+        }
+    }
+    
+    return true;
 }

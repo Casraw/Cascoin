@@ -15,7 +15,7 @@
 #include <qt/guiutil.h>
 #include <qt/intro.h>
 #include <qt/networkstyle.h>
-#include <qt/bctdatabase.h>
+#include <bctdb.h>  // For BCTDatabaseSQLite
 #include <qt/optionsmodel.h>
 #include <qt/platformstyle.h>
 #include <qt/splashscreen.h>
@@ -42,6 +42,7 @@
 #include <boost/thread.hpp>
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QDebug>
 #include <QLibraryInfo>
 #include <QLocale>
@@ -526,20 +527,25 @@ void BitcoinApplication::createSplashScreen(const NetworkStyle *networkStyle)
     connect(this, SIGNAL(requestedShutdown()), splash, SLOT(close()));
 
     // Cascoin: Start mice/BCT DB init while splash is visible so user sees progress
-    // Memory leak fix: Use shared_ptr to ensure proper cleanup and avoid detached thread memory leaks
+    // BCTDatabaseSQLite is initialized in init.cpp, just show progress here
     auto dbInitTask = std::make_shared<std::thread>([](){
         try {
             uiInterface.ShowProgress("Mice DB initialisieren", 1, false);
-            BCTDatabase db;
-            std::this_thread::sleep_for(std::chrono::milliseconds(50)); // Reduced delay to prevent memory buildup
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
             uiInterface.ShowProgress("Mice DB initialisieren", 20, false);
-            (void)db.initialize();
+            
+            // BCTDatabaseSQLite is a singleton - check if initialized
+            BCTDatabaseSQLite* bctDb = BCTDatabaseSQLite::instance();
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             uiInterface.ShowProgress("Mice DB initialisieren", 50, false);
-            (void)db.getTotalBCTs();
+            
+            if (bctDb && bctDb->isInitialized()) {
+                // Get summary to verify database is working
+                BCTSummary summary = bctDb->getSummary();
+                (void)summary.totalMouseCount;
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             uiInterface.ShowProgress("Mice DB initialisieren", 80, false);
-            (void)db.getTotalAvailableMice();
             std::this_thread::sleep_for(std::chrono::milliseconds(30));
             uiInterface.ShowProgress("Mice DB initialisieren", 100, false);
             g_miceDbReady.store(true);
@@ -669,32 +675,39 @@ void BitcoinApplication::initializeResult(bool success)
         }
 #endif
 
-        // Keep splash until mice DB init finished, THEN show window
-        if (!g_miceDbReady.load()) {
-            QElapsedTimer timer; timer.start();
-            while (!g_miceDbReady.load() && timer.elapsed() < 10000) {
-                QThread::msleep(50);
-                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        // Show window once mice DB is ready (or after timeout).
+        // Use a QTimer instead of a processEvents() loop to avoid
+        // Qt6 QCocoaEventDispatcher assertions on macOS 15+.
+        auto showWindow = [this]() {
+            if(gArgs.GetBoolArg("-min", false))
+            {
+                window->showMinimized();
             }
+            else
+            {
+                window->show();
+                window->raise();
+                window->activateWindow();
+            }
+            Q_EMIT splashFinished(window);
+        };
+
+        if (g_miceDbReady.load()) {
+            showWindow();
+        } else {
+            QTimer *miceTimer = new QTimer(this);
+            QElapsedTimer *elapsed = new QElapsedTimer();
+            elapsed->start();
+            connect(miceTimer, &QTimer::timeout, this, [this, miceTimer, elapsed, showWindow]() {
+                if (g_miceDbReady.load() || elapsed->elapsed() >= 10000) {
+                    miceTimer->stop();
+                    miceTimer->deleteLater();
+                    delete elapsed;
+                    showWindow();
+                }
+            });
+            miceTimer->start(50);
         }
-        
-        // Ensure all widgets are properly initialized before showing
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
-        
-        // Show window
-        if(gArgs.GetBoolArg("-min", false))
-        {
-            window->showMinimized();
-        }
-        else
-        {
-            window->show();
-            window->raise();
-            window->activateWindow();
-        }
-        
-        // Immediately close splash - let window render naturally
-        Q_EMIT splashFinished(window);
 
 #ifdef ENABLE_WALLET
         // Now that initialization/startup is done, process any command-line

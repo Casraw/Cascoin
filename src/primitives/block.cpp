@@ -10,11 +10,11 @@
 #include <utilstrencodings.h>
 #include <crypto/common.h>
 #include <crypto/scrypt.h>
-#include <chainparams.h>    // Cascoin: Hive
+#include <chainparams.h>    // Cascoin: Labyrinth
 
-#include <crypto/minotaurx/minotaur.h>  // Cascoin: MinotaurX+Hive1.2
-#include <validation.h>                 // Cascoin: MinotaurX+Hive1.2
-#include <util.h>                       // Cascoin: MinotaurX+Hive1.2
+#include <crypto/minotaurx/minotaur.h>  // Cascoin: MinotaurX+Labyrinth1.2
+#include <validation.h>                 // Cascoin: MinotaurX+Labyrinth1.2
+#include <util.h>                       // Cascoin: MinotaurX+Labyrinth1.2
 
 uint256 CBlockHeader::GetHash() const
 {
@@ -22,27 +22,27 @@ uint256 CBlockHeader::GetHash() const
 }
 
 /*
-// Cascoin: MinotaurX+Hive1.2: Hash arbitrary data, using internally-managed thread-local memory for YP
+// Cascoin: MinotaurX+Labyrinth1.2: Hash arbitrary data, using internally-managed thread-local memory for YP
 uint256 CBlockHeader::MinotaurXHashArbitrary(const char* data) {
     return Minotaur(data, data + strlen(data), true);
 }
 
-// Cascoin: MinotaurX+Hive1.2: Hash a string with MinotaurX, using provided YP thread-local memory
+// Cascoin: MinotaurX+Labyrinth1.2: Hash a string with MinotaurX, using provided YP thread-local memory
 uint256 CBlockHeader::MinotaurXHashStringWithLocal(std::string data, yespower_local_t *local) {
     return Minotaur(data.begin(), data.end(), true, local);
 }*/
 
-// Cascoin: MinotaurX+Hive1.2: Hash arbitrary data with classical Minotaur
+// Cascoin: MinotaurX+Labyrinth1.2: Hash arbitrary data with classical Minotaur
 uint256 CBlockHeader::MinotaurHashArbitrary(const char* data) {
     return Minotaur(data, data + strlen(data), false);
 }
 
-// Cascoin: MinotaurX+Hive1.2: Hash a string with classical Minotaur
+// Cascoin: MinotaurX+Labyrinth1.2: Hash a string with classical Minotaur
 uint256 CBlockHeader::MinotaurHashString(std::string data) {
     return Minotaur(data.begin(), data.end(), false);
 }
 
-// Cascoin: MinotaurX+Hive1.2: Get pow hash based on block type and UASF activation
+// Cascoin: MinotaurX+Labyrinth1.2: Get pow hash based on block type and UASF activation
 uint256 CBlockHeader::GetPoWHash() const
 {
     // Throttled summary logging for PoW hashing (only when -debug=minotaurx)
@@ -114,25 +114,21 @@ POW_TYPE CBlockHeader::GetEffectivePoWTypeForHashing(const Consensus::Params& co
 
         // Explicitly check for MinotaurX
         if (calculatedPowType == POW_TYPE_MINOTAURX) {
-            LogPrintf("GetEffectivePoWTypeForHashing: Multi-algo phase, raw type is MINOTAURX (%d). Effective type: MINOTAURX.\n", static_cast<int>(calculatedPowType));
             return POW_TYPE_MINOTAURX;
         }
         
         // Check for BIP9-style versioning (e.g. 0x20000000 typically implies SHA256 if not MinotaurX)
         if (nVersion >= 0x20000000) {
-             LogPrintf("GetEffectivePoWTypeForHashing: Multi-algo phase, nVersion 0x%08x >= 0x20000000 (BIP9 style). Effective type: SHA256.\n", nVersion);
              return POW_TYPE_SHA256;
         }
 
         // Default for multi-algo phase if not MinotaurX and not a high-bit nVersion:
         // This covers cases where calculatedPowType is POW_TYPE_SHA256 (0) or an "unknown" type (like 41 from 0x0a290000).
         // GetPoWHash would default to SHA256 (GetHash()) in these scenarios.
-        LogPrintf("GetEffectivePoWTypeForHashing: Multi-algo phase, raw type is %d (SHA256 or UNKNOWN) and nVersion < 0x20000000. Effective type: SHA256.\n", static_cast<int>(calculatedPowType));
         return POW_TYPE_SHA256;
 
     } else {
-        // Pre-multi-algorithm fork phase: Default to Scrypt (as per original Litecoin Cash behavior pre-Hive/MinotaurX)
-        LogPrintf("GetEffectivePoWTypeForHashing: Pre-multi-algo fork (nTime <= powForkTime). Effective type: SCRYPT.\n");
+        // Pre-multi-algorithm fork phase: Default to Scrypt (as per original Litecoin Cash behavior pre-Labyrinth/MinotaurX)
         return POW_TYPE_SCRYPT; // LCC's original PoW was Scrypt
     }
 }
@@ -140,13 +136,13 @@ POW_TYPE CBlockHeader::GetEffectivePoWTypeForHashing(const Consensus::Params& co
 std::string CBlock::ToString() const
 {
     std::stringstream s;
-    // Cascoin: Hive: Include type
-    bool isHive = IsHiveMined(Params().GetConsensus());
+    // Cascoin: Labyrinth: Include type
+    bool isLabyrinth = IsLabyrinthMined(Params().GetConsensus());
     s << strprintf("CBlock(type=%s, hash=%s, powHash=%s, powType=%s, ver=0x%08x, hashPrevBlock=%s, hashMerkleRoot=%s, nTime=%u, nBits=%08x, nNonce=%u, vtx=%u)\n",
-        isHive ? "hive" : "pow",
+        isLabyrinth ? "labyrinth" : "pow",
         GetHash().ToString(),
         GetPoWHash().ToString(),
-        isHive ? "n/a" : GetPoWTypeName(),  // Cascoin: MinotaurX+Hive1.2: Include pow type name
+        isLabyrinth ? "n/a" : GetPoWTypeName(),  // Cascoin: MinotaurX+Labyrinth1.2: Include pow type name
         nVersion,
         hashPrevBlock.ToString(),
         hashMerkleRoot.ToString(),

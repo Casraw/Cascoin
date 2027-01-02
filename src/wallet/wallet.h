@@ -18,7 +18,7 @@
 #include <wallet/crypter.h>
 #include <wallet/walletdb.h>
 #include <wallet/rpcwallet.h>
-#include <consensus/params.h>   // Cascoin: Hive
+#include <consensus/params.h>   // Cascoin: Labyrinth
 
 #include <algorithm>
 #include <atomic>
@@ -40,7 +40,7 @@ extern CFeeRate payTxFee;
 extern unsigned int nTxConfirmTarget;
 extern bool bSpendZeroConfChange;
 extern bool fWalletRbf;
-extern bool fWalletUnlockWithoutTransactions;  // Cascoin: Hive: Unlock for hive mining purposes only.
+extern bool fWalletUnlockWithoutTransactions;  // Cascoin: Labyrinth: Unlock for labyrinth mining purposes only.
 
 static const unsigned int DEFAULT_KEYPOOL_SIZE = 1000;
 //! -paytxfee default
@@ -107,6 +107,7 @@ enum OutputType : int
     OUTPUT_TYPE_LEGACY,
     OUTPUT_TYPE_P2SH_SEGWIT,
     OUTPUT_TYPE_BECH32,
+    OUTPUT_TYPE_QUANTUM,  // Cascoin: Quantum-resistant address (FALCON-512)
 
     OUTPUT_TYPE_DEFAULT = OUTPUT_TYPE_P2SH_SEGWIT
 };
@@ -122,9 +123,14 @@ public:
     int64_t nTime;
     CPubKey vchPubKey;
     bool fInternal; // for change outputs
+    bool fQuantum;  // Cascoin: Quantum: true if this is a quantum (FALCON-512) key
 
     CKeyPool();
     CKeyPool(const CPubKey& vchPubKeyIn, bool internalIn);
+    CKeyPool(const CPubKey& vchPubKeyIn, bool internalIn, bool quantumIn);
+
+    //! Check if this is a quantum key pool entry
+    bool IsQuantum() const { return fQuantum; }
 
     ADD_SERIALIZE_METHODS;
 
@@ -144,9 +150,20 @@ public:
                    (this will be the case for any wallet before the HD chain split version) */
                 fInternal = false;
             }
+            // Cascoin: Quantum: Read quantum flag if present
+            try {
+                READWRITE(fQuantum);
+            }
+            catch (std::ios_base::failure&) {
+                /* flag as ECDSA key if we can't read the quantum boolean
+                   (this will be the case for any wallet before quantum support) */
+                fQuantum = false;
+            }
         }
         else {
             READWRITE(fInternal);
+            // Cascoin: Quantum: Write quantum flag
+            READWRITE(fQuantum);
         }
     }
 };
@@ -269,11 +286,11 @@ public:
 
     const uint256& GetHash() const { return tx->GetHash(); }
     bool IsCoinBase() const { return tx->IsCoinBase(); }
-    bool IsHiveCoinBase() const { return tx->IsHiveCoinBase(); }    // Cascoin: Hive
+    bool IsLabyrinthCoinBase() const { return tx->IsLabyrinthCoinBase(); }    // Cascoin: Labyrinth
 
-    // Cascoin: Hive: Check if this transaction is a Bee Creation Transaction
-    bool IsBCT(const Consensus::Params& consensusParams, CScript scriptPubKeyBCF, CAmount* beeFeePaid = nullptr, CScript* scriptPubKeyHoney = nullptr) const {
-        return tx->IsBCT(consensusParams, scriptPubKeyBCF, beeFeePaid, scriptPubKeyHoney);
+    // Cascoin: Labyrinth: Check if this transaction is a Mouse Creation Transaction
+    bool IsBCT(const Consensus::Params& consensusParams, CScript scriptPubKeyBCF, CAmount* mouseFeePaid = nullptr, CScript* scriptPubKeyCheese = nullptr) const {
+        return tx->IsBCT(consensusParams, scriptPubKeyBCF, mouseFeePaid, scriptPubKeyCheese);
     }
 };
 
@@ -666,27 +683,30 @@ private:
     std::vector<char> _ssExtra;
 };
 
-// Cascoin: Hive: BCT results struct
-struct CBeeCreationTransactionInfo
+// Cascoin: Labyrinth: BCT results struct
+struct CMouseCreationTransactionInfo
 {
     std::string txid;
     int64_t time;
-    int beeCount;
-    CAmount beeFeePaid;
+    int mouseCount;
+    CAmount mouseFeePaid;
     bool communityContrib;
-    std::string beeStatus;
-    std::string honeyAddress;
+    std::string mouseStatus;
+    std::string cheeseAddress;
     CAmount rewardsPaid;
     CAmount profit;
     int blocksFound;
-    int blocksLeft;
+    int blocksLeft;          // Blocks until expiration
+    int creationHeight;      // Block height when BCT was created
+    int maturityHeight;      // Block height when BCT becomes mature
+    int expirationHeight;    // Block height when BCT expires
 };
 
-// Cascoin: Hive: Mining optimisations: Bee range structure
-struct CBeeRange
+// Cascoin: Labyrinth: Mining optimisations: Mouse range structure
+struct CMouseRange
 {
     std::string txid;
-    std::string honeyAddress;
+    std::string cheeseAddress;
     bool communityContrib;
     int offset;
     int count;
@@ -753,6 +773,12 @@ private:
 
     std::set<int64_t> setInternalKeyPool;
     std::set<int64_t> setExternalKeyPool;
+    
+    // Cascoin: Quantum: Separate key pools for quantum keys
+    // Requirements: 10.6 (maintain separate key pools for ECDSA and quantum keys)
+    std::set<int64_t> setQuantumInternalKeyPool;
+    std::set<int64_t> setQuantumExternalKeyPool;
+    
     int64_t m_max_keypool_index;
     std::map<CKeyID, int64_t> m_pool_key_to_index;
 
@@ -1000,17 +1026,17 @@ public:
 
     OutputType TransactionChangeType(OutputType change_type, const std::vector<CRecipient>& vecSend);
 
-    // Cascoin: Hive: Create a BCT to gestate given number of bees
-    bool CreateBeeTransaction(int beeCount, CWalletTx& wtxNew, CReserveKey& reservekeyChange, CReserveKey& reservekeyHoney, std::string honeyAddress, std::string changeAddress, bool communityContrib, std::string& strFailReason, const Consensus::Params& consensusParams);
+    // Cascoin: Labyrinth: Create a BCT to gestate given number of mice
+    bool CreateMouseTransaction(int mouseCount, CWalletTx& wtxNew, CReserveKey& reservekeyChange, CReserveKey& reservekeyCheese, std::string cheeseAddress, std::string changeAddress, bool communityContrib, std::string& strFailReason, const Consensus::Params& consensusParams);
 
-    // Cascoin: Hive: Return info for a single BCT known by this wallet, optionally scanning for blocks minted by bees from this BCT
-    CBeeCreationTransactionInfo GetBCT(const CWalletTx& wtx, bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minHoneyConfirmations);
+    // Cascoin: Labyrinth: Return info for a single BCT known by this wallet, optionally scanning for blocks minted by mice from this BCT
+    CMouseCreationTransactionInfo GetBCT(const CWalletTx& wtx, bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minCheeseConfirmations);
 
-    // Cascoin: Hive: Optimized version of GetBCT that uses pre-built lookup map for rewards to avoid O(n²) complexity
-    CBeeCreationTransactionInfo GetBCTOptimized(const CWalletTx& wtx, bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minHoneyConfirmations, const std::map<std::string, std::pair<int, CAmount>>& hiveCoinbaseMap);
+    // Cascoin: Labyrinth: Optimized version of GetBCT that uses pre-built lookup map for rewards to avoid O(n²) complexity
+    CMouseCreationTransactionInfo GetBCTOptimized(const CWalletTx& wtx, bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minCheeseConfirmations, const std::map<std::string, std::pair<int, CAmount>>& labyrinthCoinbaseMap);
 
-    // Cascoin: Hive: Return all BCTs known by this wallet, optionally including dead bees and optionally scanning for blocks minted by bees from each BCT
-    std::vector<CBeeCreationTransactionInfo> GetBCTs(bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minHoneyConfirmations = 1);
+    // Cascoin: Labyrinth: Return all BCTs known by this wallet, optionally including dead mice and optionally scanning for blocks minted by mice from each BCT
+    std::vector<CMouseCreationTransactionInfo> GetBCTs(bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minCheeseConfirmations = 1);
 
     // Cascoin: Rialto: Create an NCT to register a given nickname
     bool CreateNickRegistrationTransaction(std::string nickname, CWalletTx& wtxNew, CReserveKey& reservekeyChange, CReserveKey& reservekeyNickAddress, std::string nickAddress, std::string changeAddress, std::string& strFailReason, const Consensus::Params& consensusParams);
@@ -1031,6 +1057,20 @@ public:
                            std::string& strFailReason, const CCoinControl& coin_control, bool sign = true);
     bool CommitTransaction(CWalletTx& wtxNew, CReserveKey& reservekey, CConnman* connman, CValidationState& state);
 
+    /**
+     * CVM/EVM Contract Transaction Creation
+     * Create transactions for deploying and calling smart contracts
+     */
+    bool CreateContractDeploymentTransaction(const std::vector<uint8_t>& bytecode, uint64_t gasLimit,
+                                            const std::vector<uint8_t>& initData, CWalletTx& wtxNew,
+                                            CReserveKey& reservekey, CAmount& nFeeRet, std::string& strFailReason,
+                                            const CCoinControl* coin_control = nullptr);
+    
+    bool CreateContractCallTransaction(const uint160& contractAddress, const std::vector<uint8_t>& callData,
+                                       uint64_t gasLimit, CAmount value, CWalletTx& wtxNew,
+                                       CReserveKey& reservekey, CAmount& nFeeRet, std::string& strFailReason,
+                                       const CCoinControl* coin_control = nullptr);
+
     void ListAccountCreditDebit(const std::string& strAccount, std::list<CAccountingEntry>& entries);
     bool AddAccountingEntry(const CAccountingEntry&);
     bool AddAccountingEntry(const CAccountingEntry&, CWalletDB *pwalletdb);
@@ -1044,10 +1084,50 @@ public:
     bool NewKeyPool();
     size_t KeypoolCountExternalKeys();
     bool TopUpKeyPool(unsigned int kpSize = 0);
+    
+    /**
+     * Cascoin: Quantum: Top up the quantum key pool.
+     * Creates new FALCON-512 quantum keys and adds them to the quantum key pools.
+     * Requirements: 10.6 (implement TopUpQuantumKeyPool)
+     *
+     * @param[in] kpSize Target size for the quantum key pool (0 = use default)
+     * @return true on success, false if wallet is locked
+     */
+    bool TopUpQuantumKeyPool(unsigned int kpSize = 0);
+    
     void ReserveKeyFromKeyPool(int64_t& nIndex, CKeyPool& keypool, bool fRequestedInternal);
+    
+    /**
+     * Cascoin: Quantum: Reserve a key from the quantum key pool.
+     * Requirements: 10.6 (separate key pools for quantum keys)
+     *
+     * @param[out] nIndex Index of the reserved key
+     * @param[out] keypool The reserved key pool entry
+     * @param[in] fRequestedInternal Whether to get from internal (change) pool
+     */
+    void ReserveKeyFromQuantumKeyPool(int64_t& nIndex, CKeyPool& keypool, bool fRequestedInternal);
+    
     void KeepKey(int64_t nIndex);
     void ReturnKey(int64_t nIndex, bool fInternal, const CPubKey& pubkey);
+    
+    /**
+     * Cascoin: Quantum: Return a quantum key to the quantum key pool.
+     * Requirements: 10.6 (separate key pools for quantum keys)
+     */
+    void ReturnQuantumKey(int64_t nIndex, bool fInternal, const CPubKey& pubkey);
+    
     bool GetKeyFromPool(CPubKey &key, bool internal = false);
+    
+    /**
+     * Cascoin: Quantum: Get a quantum key from the quantum key pool.
+     * Requirements: 10.6 (separate key pools for quantum keys)
+     *
+     * @param[out] key The quantum public key
+     * @param[in] internal Whether to get from internal (change) pool
+     * @return true on success, false if pool is empty and wallet is locked
+     */
+    bool GetQuantumKeyFromPool(CPubKey &key, bool internal = false);
+    
     int64_t GetOldestKeyPoolTime();
     /**
      * Marks all keys in the keypool up to and including reserve_key as used.
@@ -1106,6 +1186,16 @@ public:
     {
         AssertLockHeld(cs_wallet); // set{Ex,In}ternalKeyPool
         return setInternalKeyPool.size() + setExternalKeyPool.size();
+    }
+    
+    /**
+     * Cascoin: Quantum: Get the size of the quantum key pool.
+     * Requirements: 10.6 (separate key pools for quantum keys)
+     */
+    unsigned int GetQuantumKeyPoolSize()
+    {
+        AssertLockHeld(cs_wallet);
+        return setQuantumInternalKeyPool.size() + setQuantumExternalKeyPool.size();
     }
 
     //! signify that a particular wallet feature is now used. this may change nWalletVersion and nWalletMaxVersion if those are lower

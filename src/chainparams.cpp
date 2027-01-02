@@ -102,17 +102,17 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE; // January 28, 2017
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT; // January 31st, 2018
 
-        // Cascoin: Hive: Deployment
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE].bit = 7;
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE; // Dec 26, 2018
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT; // Dec 26, 2019
+        // Cascoin: Labyrinth: Deployment
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH].bit = 7;
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE; // Dec 26, 2018
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT; // Dec 26, 2019
 
-        // Cascoin: Hive 1.1: Deployment
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE_1_1].bit = 9;
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE_1_1].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;  // Sept 20, 2019
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE_1_1].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;    // Sept 20, 2020
+        // Cascoin: Labyrinth 1.1: Deployment
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH_1_1].bit = 9;
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH_1_1].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;  // Sept 20, 2019
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH_1_1].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;    // Sept 20, 2020
 
-        // Cascoin: MinotaurX+Hive1.2: Deployment
+        // Cascoin: MinotaurX+Labyrinth1.2: Deployment
         consensus.vDeployments[Consensus::DEPLOYMENT_MINOTAURX].bit = 7;
         consensus.vDeployments[Consensus::DEPLOYMENT_MINOTAURX].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;  // 1200 UTC Sept 16, 2021
         consensus.vDeployments[Consensus::DEPLOYMENT_MINOTAURX].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;  // Start + 1 year
@@ -121,6 +121,11 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_RIALTO].bit = 9;
         consensus.vDeployments[Consensus::DEPLOYMENT_RIALTO].nStartTime = 2000000000;               // Far future (2033)
         consensus.vDeployments[Consensus::DEPLOYMENT_RIALTO].nTimeout = 2000000000 + 31536000;      // Start + 1 year
+
+        // Cascoin: CVM-EVM: Deployment
+        consensus.vDeployments[Consensus::DEPLOYMENT_CVM_EVM].bit = 10;
+        consensus.vDeployments[Consensus::DEPLOYMENT_CVM_EVM].nStartTime = 1750000000;  // ~March 2025 - Start signaling for CVM-EVM enhancement
+        consensus.vDeployments[Consensus::DEPLOYMENT_CVM_EVM].nTimeout = 1750000000 + 31536000;  // Start + 1 year
 
         // Cascoin fields
         consensus.powForkTime = 0;                 // Time of PoW hash method change
@@ -132,33 +137,33 @@ public:
         consensus.premineOutputScript = CScript(vch.begin(), vch.end());	// Output script for premine block (CashierDaZEsyBQkuvv4c2uPZFx6m2XTgT)
         consensus.totalMoneySupplyHeight = 6215968;         // Height at which TMS is reached, do not issue rewards past this point
 
-        // Cascoin: Hive: Consensus Fields
-        consensus.minBeeCost = 10000;                       // Minimum cost of a bee, used when no more block rewards
-        consensus.beeCostFactor = 2500;                     // Bee cost is block_reward/beeCostFactor
-        consensus.beeCreationAddress = "HiveCascoinBurnAddressXXXXXXXXXXkTBcG";        // Properly formatted unspendable address for bee creation
-        consensus.hiveCommunityAddress = "HF2sgFXX5NgDojHhTPCTFknc6bqh3xCd8u";      // Community fund address
+        // Cascoin: Labyrinth: Consensus Fields
+        consensus.minMouseCost = 10000;                       // Minimum cost of a mouse, used when no more block rewards
+        consensus.mouseCostFactor = 2500;                     // Mouse cost is block_reward/mouseCostFactor
+        consensus.mouseCreationAddress = "LabyrinthCascoinBurnAddressXXXXXXXXXXkTBcG";        // Properly formatted unspendable address for mouse creation
+        consensus.labyrinthCommunityAddress = "HF2sgFXX5NgDojHhTPCTFknc6bqh3xCd8u";      // Community fund address
         consensus.communityContribFactor = 10;              // Optionally, donate bct_value/maxCommunityContribFactor to community fund
-        consensus.beeGestationBlocks = 48*24;               // The number of blocks for a new bee to mature
-        consensus.beeLifespanBlocks = 48*24*14;             // The number of blocks a bee lives for after maturation
-        consensus.powLimitHive = uint256S("000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");  // Target for ~2^20 work, good for CPU bootstrap
-        consensus.minHiveCheckBlock = 0;              // Allow checking for Hive blocks from the start (was 1537566)
-        consensus.hiveTargetAdjustAggression = 30;          // Snap speed for bee hash target adjustment EMA
-        consensus.hiveBlockSpacingTarget = 2;               // Target Hive block frequency (1 out of this many blocks should be Hivemined)
-        consensus.hiveBlockSpacingTargetTypical = 3;        // Observed Hive block frequency (1 out of this many blocks are observed to be Hive)
-        consensus.hiveBlockSpacingTargetTypical_1_1 = 2;    // Observed Hive block frequency in Hive 1.1 (1 out of this many blocks are observed to be Hive)
-        consensus.hiveNonceMarker = 192;                    // Nonce marker for hivemined blocks
+        consensus.mouseGestationBlocks = 48*24;               // The number of blocks for a new mouse to mature
+        consensus.mouseLifespanBlocks = 48*24*14;             // The number of blocks a mouse lives for after maturation
+        consensus.powLimitLabyrinth = uint256S("000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");  // Target for ~2^20 work, good for CPU bootstrap
+        consensus.minLabyrinthCheckBlock = 0;              // Allow checking for Labyrinth blocks from the start (was 1537566)
+        consensus.labyrinthTargetAdjustAggression = 30;          // Snap speed for mouse hash target adjustment EMA
+        consensus.labyrinthBlockSpacingTarget = 2;               // Target Labyrinth block frequency (1 out of this many blocks should be Labyrinthmined)
+        consensus.labyrinthBlockSpacingTargetTypical = 3;        // Observed Labyrinth block frequency (1 out of this many blocks are observed to be Labyrinth)
+        consensus.labyrinthBlockSpacingTargetTypical_1_1 = 2;    // Observed Labyrinth block frequency in Labyrinth 1.1 (1 out of this many blocks are observed to be Labyrinth)
+        consensus.labyrinthNonceMarker = 192;                    // Nonce marker for labyrinthmined blocks
 
-        // Cascoin: Hive 1.1-related consensus fields
-        consensus.minK = 2;                                 // Minimum chainwork scale for Hive blocks (see Hive whitepaper section 5)
-        consensus.maxK = 16;                                // Maximum chainwork scale for Hive blocks (see Hive whitepaper section 5)
-        consensus.maxHiveDiff = 0.006;                      // Hive difficulty at which max chainwork bonus is awarded
+        // Cascoin: Labyrinth 1.1-related consensus fields
+        consensus.minK = 2;                                 // Minimum chainwork scale for Labyrinth blocks (see Labyrinth whitepaper section 5)
+        consensus.maxK = 16;                                // Maximum chainwork scale for Labyrinth blocks (see Labyrinth whitepaper section 5)
+        consensus.maxLabyrinthDiff = 0.006;                      // Labyrinth difficulty at which max chainwork bonus is awarded
         consensus.maxKPow = 5;                              // Maximum chainwork scale for PoW blocks
-        consensus.powSplit1 = 0.005;                        // Below this Hive difficulty threshold, PoW block chainwork bonus is halved
-        consensus.powSplit2 = 0.0025;                       // Below this Hive difficulty threshold, PoW block chainwork bonus is halved again
-        consensus.maxConsecutiveHiveBlocks = 2;             // Maximum hive blocks that can occur consecutively before a PoW block is required
-        consensus.hiveDifficultyWindow = 36;                // How many blocks the SMA averages over in hive difficulty adjust
+        consensus.powSplit1 = 0.005;                        // Below this Labyrinth difficulty threshold, PoW block chainwork bonus is halved
+        consensus.powSplit2 = 0.0025;                       // Below this Labyrinth difficulty threshold, PoW block chainwork bonus is halved again
+        consensus.maxConsecutiveLabyrinthBlocks = 2;             // Maximum labyrinth blocks that can occur consecutively before a PoW block is required
+        consensus.labyrinthDifficultyWindow = 36;                // How many blocks the SMA averages over in labyrinth difficulty adjust
 
-        // Cascoin: MinotaurX+Hive1.2-related consensus fields
+        // Cascoin: MinotaurX+Labyrinth1.2-related consensus fields
         consensus.lwmaAveragingWindow = 90;                 // Averaging window size for LWMA diff adjust
         consensus.powTypeLimits.emplace_back(uint256S("0x00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"));   // sha256d limit
         consensus.powTypeLimits.emplace_back(uint256S("0x000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"));   // MinotaurX limit
@@ -171,11 +176,56 @@ public:
         consensus.nickCreationCostStandard  = 1000000000;
         consensus.nickCreationAntiDust      = 10000;                                    // Portion of creation cost burnt in 2nd output
 
+        // Cascoin: CVM (Cascoin Virtual Machine) related consensus fields
+        consensus.cvmActivationHeight       = 220000;                                   // Activate CVM at block 220000 (2+ months for network upgrade)
+        consensus.cvmMaxGasPerBlock         = 10000000;                                 // 10M gas per block
+        consensus.cvmMaxGasPerTx            = 1000000;                                  // 1M gas per transaction
+        consensus.cvmMaxCodeSize            = 24576;                                    // 24KB max contract size
+
+        // Cascoin: L2 (Layer 2 burn-and-mint) activation height. Set to a
+        // coordinated future block so all nodes begin recognising L2COMMIT /
+        // L2FORCE outputs and burn-minting at the same L1 height. Adjust to the
+        // real upgrade height before mainnet release.
+        consensus.l2ActivationHeight        = 400000;                                   // Activate L2 anchoring/minting at block 400000 (future coordinated upgrade)
+
+        // Cascoin: CVM per-block subsidy maximum enforced from a future height so
+        // existing mainnet history is not retroactively invalidated. Adjust to
+        // the coordinated upgrade height before release (current mainnet ~276k).
+        consensus.cvmSubsidyMaxActivationHeight = 500000;                               // Enforce CVM per-block subsidy cap from block 500000
+
+        // Cascoin: CVM opcode completion (OP_PUBKEY + cross-contract OP_CALL).
+        // Scheduled together with the other pending CVM consensus tightenings so
+        // the network performs a single coordinated upgrade. Must stay above the
+        // live tip until the release ships.
+        consensus.cvmOpcodeV2ActivationHeight = 500000;                                 // OP_PUBKEY / OP_CALL become functional at block 500000
+
+        // Cascoin: HAT v2 validator payments become a consensus rule here.
+        // Advisory (log-only) before this height so blocks mined during the
+        // transition, which predate validator payouts, stay valid.
+        consensus.cvmValidatorPaymentActivationHeight = 500000;                         // Enforce coinbase validator payments from block 500000
+
+        // Cascoin: Anti-Scam Reputation System (ASRS) related consensus fields
+        consensus.asrsActivationHeight      = 220000;                                   // Activate ASRS at block 220000 (2+ months for network upgrade)
+        consensus.asrsMinVotingPower        = 1;                                        // Minimum voting power to participate
+        consensus.asrsMaxScoreChange        = 1000;                                     // Max score change per vote
+
+        // Cascoin: Post-Quantum Cryptography (PQC) related consensus fields
+        // Requirements: 6.1 (mainnet activation at block 350000)
+        consensus.quantumActivationHeight   = 350000;                                   // Activate quantum at block 350000 (current: ~276606)
+        consensus.maxQuantumSignatureSize   = 700;                                      // Maximum FALCON-512 signature size
+        consensus.maxQuantumPubKeySize      = 897;                                      // FALCON-512 public key size
+        consensus.cvmQuantumVerifyGas       = 3000;                                     // Gas cost for VERIFY_SIG_QUANTUM in CVM
+
+        // Cascoin: Quantum: Deployment
+        consensus.vDeployments[Consensus::DEPLOYMENT_QUANTUM].bit = 11;
+        consensus.vDeployments[Consensus::DEPLOYMENT_QUANTUM].nStartTime = 1800000000;  // ~January 2027 - Start signaling for quantum
+        consensus.vDeployments[Consensus::DEPLOYMENT_QUANTUM].nTimeout = 1800000000 + 31536000;  // Start + 1 year
+
         // The best chain should have at least this much work.
-        consensus.nMinimumChainWork = uint256S("0x00");  // Cascoin: 1695238
+        consensus.nMinimumChainWork = uint256S("0x00000000000000000000000000000000000000000000019f32de3cbfa02fbdcc");  // Cascoin: 325000
 
         // By default assume that the signatures in ancestors of this block are valid.
-        consensus.defaultAssumeValid = uint256S("0x00"); // Cascoin: 1695238
+        consensus.defaultAssumeValid = uint256S("0x4f11ac327fc2b8ca97fbe2e384c3f82477e8be9aea6898c75ba477b8986d9660"); // Cascoin: 325000
 
         /**
          * The message start string is designed to be unlikely to occur in normal data.
@@ -214,16 +264,32 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("0x00000928be1f2ccc448590307e4f6e165702244b5be0f79c08e48d1fc7128c82")}
+                {      0, uint256S("0x00000928be1f2ccc448590307e4f6e165702244b5be0f79c08e48d1fc7128c82")},
+                {   1000, uint256S("0x00000000000001b262f4e944164c265f8b0920be93145c6684899a7ac8f2bfa8")},
+                {   5000, uint256S("0x40f4291b0effa3a18da3783893f54267c15981d823079fa96a9051b904752f2e")},
+                {  10000, uint256S("0x0000000000000033cd892cecb865b540c1b47b8ebd33b580d3cf5fab8e1749d7")},
+                {  25000, uint256S("0x10570364830e64f80bd30706d2641a372790905d69f27f279dfdcad172dd72cd")},
+                {  50000, uint256S("0xed6770bd11e30f3c7ac63b83e0c678e5c41de57f411665f2cedf7413a39f2758")},
+                {  75000, uint256S("0x1ee3a373ab61d1ac1510f552694dfa495dc4f17a5b4e19e9765e81af34916630")},
+                { 100000, uint256S("0x42f20f745597640a95da0981892c32a3096874603079f533c15b72dd65b37582")},
+                { 125000, uint256S("0x00000000000000853a9d9b6cbe3f8f415fed700e98875b67d9f09d84248ab632")},
+                { 150000, uint256S("0x078c1f356f30792bb93c6f274a3ae6564956967f8d8a30d2a24d4bda3412ffea")},
+                { 175000, uint256S("0x4ead32229f5571e55df50c16bb3684380ee39428cdd8b4a602fcd3d87a5b5170")},
+                { 200000, uint256S("0x0000000000000244995e06e8de63710c7f6f91e0eaf7676fe5fad90d6c97177f")},
+                { 225000, uint256S("0xbc05116b5b8905a089f4137ee0f55080a88ed095fb0fa563b5342c6e485d2967")},
+                { 250000, uint256S("0xe51725eb11588bddcedc16be5c2004eda5c4e158faa24b8a4131cdd604dd4ee4")},
+                { 275000, uint256S("0x44eeed572e461088763c87811ad4f9897d1207acb0a9c35f8cdfe7be86872925")},
+                { 300000, uint256S("0x6996b53f8bafa7f6c645068f2d2d7207dcd9511afe7a7890c32453bc0afd404d")},
+                { 325000, uint256S("0x4f11ac327fc2b8ca97fbe2e384c3f82477e8be9aea6898c75ba477b8986d9660")},
             }
         };
 
         chainTxData = ChainTxData{
-            // Data as of block 0000000000000012e28998c604bbfc58bc0ae30523bca8a2f41320f4db2655d1 (height 2511842).
-            1744615453, // * UNIX timestamp of last known number of transactions
-            0,   // * total number of transactions between genesis and that timestamp
+            // Data as of block 4f11ac327fc2b8ca97fbe2e384c3f82477e8be9aea6898c75ba477b8986d9660 (height 325000).
+            1773358647, // * UNIX timestamp of last known number of transactions
+            382739,     // * total number of transactions between genesis and that timestamp
                         //   (the tx=... number in the SetBestChain debug.log lines)
-            0.0      // * estimated number of transactions per second after that timestamp
+            0.0145490754798602  // * estimated number of transactions per second after that timestamp
         };
     }
 };
@@ -262,17 +328,17 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;               // Feb 13, 2024
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;      // Start + 1 year
 
-        // Cascoin: Hive: Deployment
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE].bit = 7;
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;                 // Feb 13, 2024
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;        // Start + 1 year
+        // Cascoin: Labyrinth: Deployment
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH].bit = 7;
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;                 // Feb 13, 2024
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;        // Start + 1 year
 
-        // Cascoin: Hive 1.1: Deployment
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE_1_1].bit = 9;
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE_1_1].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;             // Feb 13, 2024 (but later than the above 3)
-        consensus.vDeployments[Consensus::DEPLOYMENT_HIVE_1_1].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;    // Start + 1 year
+        // Cascoin: Labyrinth 1.1: Deployment
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH_1_1].bit = 9;
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH_1_1].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;             // Feb 13, 2024 (but later than the above 3)
+        consensus.vDeployments[Consensus::DEPLOYMENT_LABYRINTH_1_1].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;    // Start + 1 year
 
-        // Cascoin: MinotaurX+Hive1.2: Deployment
+        // Cascoin: MinotaurX+Labyrinth1.2: Deployment
         consensus.vDeployments[Consensus::DEPLOYMENT_MINOTAURX].bit = 2;
         consensus.vDeployments[Consensus::DEPLOYMENT_MINOTAURX].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;            // Feb 13, 2024 (but later than the above 4!)
         consensus.vDeployments[Consensus::DEPLOYMENT_MINOTAURX].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;   // Start + 1 year
@@ -281,6 +347,11 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_RIALTO].bit = 8;
         consensus.vDeployments[Consensus::DEPLOYMENT_RIALTO].nStartTime = 2000000000;               // Feb 14, 2024
         consensus.vDeployments[Consensus::DEPLOYMENT_RIALTO].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;      // Start + 1 year
+
+        // Cascoin: CVM-EVM: Deployment
+        consensus.vDeployments[Consensus::DEPLOYMENT_CVM_EVM].bit = 10;
+        consensus.vDeployments[Consensus::DEPLOYMENT_CVM_EVM].nStartTime = 1745000000;  // ~February 2025 - Earlier activation for testnet
+        consensus.vDeployments[Consensus::DEPLOYMENT_CVM_EVM].nTimeout = 1745000000 + 31536000;  // Start + 1 year
 
         // Cascoin fields
         consensus.powForkTime = 0;                 // Time of PoW hash method change (block 50)
@@ -293,33 +364,33 @@ public:
         consensus.premineOutputScript = CScript();
         consensus.totalMoneySupplyHeight = 6215968;         // Height at which TMS is reached, do not issue rewards past this point (Note, not accurate value for testnet)
 
-        // Cascoin: Hive: Consensus Fields
-        consensus.minBeeCost = 10000;                       // Minimum cost of a bee, used when no more block rewards
-        consensus.beeCostFactor = 2500;                     // Bee cost is block_reward/beeCostFactor
-        consensus.beeCreationAddress = "tEstNetCreateCASWorkerBeeXXXYq6T3r";        // Unspendable address for bee creation
-        consensus.hiveCommunityAddress = "tCY5JWV4LYe64ivrAE2rD6P3bYxYtcoTsz";      // Community fund address
+        // Cascoin: Labyrinth: Consensus Fields
+        consensus.minMouseCost = 10000;                       // Minimum cost of a mouse, used when no more block rewards
+        consensus.mouseCostFactor = 2500;                     // Mouse cost is block_reward/mouseCostFactor
+        consensus.mouseCreationAddress = "tEstNetCreateCASWorkerMouseXXXYq6T3r";        // Unspendable address for mouse creation
+        consensus.labyrinthCommunityAddress = "tCY5JWV4LYe64ivrAE2rD6P3bYxYtcoTsz";      // Community fund address
         consensus.communityContribFactor = 10;              // Optionally, donate bct_value/maxCommunityContribFactor to community fund
-        consensus.beeGestationBlocks = 40;                  // The number of blocks for a new bee to mature
-        consensus.beeLifespanBlocks = 48*24*14;             // The number of blocks a bee lives for after maturation
-        consensus.powLimitHive = uint256S("000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");  // Target for ~2^20 work, good for CPU bootstrap
-        consensus.minHiveCheckBlock = 50;                   // Don't bother checking below this height for Hive blocks (not used for consensus/validation checks, just efficiency when looking for potential BCTs)
-        consensus.hiveTargetAdjustAggression = 30;          // Snap speed for bee hash target adjustment EMA
-        consensus.hiveBlockSpacingTarget = 2;               // Target Hive block frequency (1 out of this many blocks should be Hivemined)
-        consensus.hiveBlockSpacingTargetTypical = 3;        // Observed Hive block frequency (1 out of this many blocks are observed to be Hive)
-        consensus.hiveBlockSpacingTargetTypical_1_1 = 2;    // Observed Hive block frequency in Hive 1.1 (1 out of this many blocks are observed to be Hive)
-        consensus.hiveNonceMarker = 192;                    // Nonce marker for hivemined blocks
+        consensus.mouseGestationBlocks = 40;                  // The number of blocks for a new mouse to mature
+        consensus.mouseLifespanBlocks = 48*24*14;             // The number of blocks a mouse lives for after maturation
+        consensus.powLimitLabyrinth = uint256S("000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");  // Target for ~2^20 work, good for CPU bootstrap
+        consensus.minLabyrinthCheckBlock = 50;                   // Don't bother checking below this height for Labyrinth blocks (not used for consensus/validation checks, just efficiency when looking for potential BCTs)
+        consensus.labyrinthTargetAdjustAggression = 30;          // Snap speed for mouse hash target adjustment EMA
+        consensus.labyrinthBlockSpacingTarget = 2;               // Target Labyrinth block frequency (1 out of this many blocks should be Labyrinthmined)
+        consensus.labyrinthBlockSpacingTargetTypical = 3;        // Observed Labyrinth block frequency (1 out of this many blocks are observed to be Labyrinth)
+        consensus.labyrinthBlockSpacingTargetTypical_1_1 = 2;    // Observed Labyrinth block frequency in Labyrinth 1.1 (1 out of this many blocks are observed to be Labyrinth)
+        consensus.labyrinthNonceMarker = 192;                    // Nonce marker for labyrinthmined blocks
 
-        // Cascoin: Hive 1.1-related consensus fields
-        consensus.minK = 2;                                 // Minimum chainwork scale for Hive blocks (see Hive whitepaper section 5)
-        consensus.maxK = 10;                                // Maximum chainwork scale for Hive blocks (see Hive whitepaper section 5)
-        consensus.maxHiveDiff = 0.002;                      // Hive difficulty at which max chainwork bonus is awarded
+        // Cascoin: Labyrinth 1.1-related consensus fields
+        consensus.minK = 2;                                 // Minimum chainwork scale for Labyrinth blocks (see Labyrinth whitepaper section 5)
+        consensus.maxK = 10;                                // Maximum chainwork scale for Labyrinth blocks (see Labyrinth whitepaper section 5)
+        consensus.maxLabyrinthDiff = 0.002;                      // Labyrinth difficulty at which max chainwork bonus is awarded
         consensus.maxKPow = 5;                              // Maximum chainwork scale for PoW blocks
-        consensus.powSplit1 = 0.001;                        // Below this Hive difficulty threshold, PoW block chainwork bonus is halved
-        consensus.powSplit2 = 0.0005;                       // Below this Hive difficulty threshold, PoW block chainwork bonus is halved again
-        consensus.maxConsecutiveHiveBlocks = 2;             // Maximum hive blocks that can occur consecutively before a PoW block is required
-        consensus.hiveDifficultyWindow = 36;                // How many blocks the SMA averages over in hive difficulty adjust
+        consensus.powSplit1 = 0.001;                        // Below this Labyrinth difficulty threshold, PoW block chainwork bonus is halved
+        consensus.powSplit2 = 0.0005;                       // Below this Labyrinth difficulty threshold, PoW block chainwork bonus is halved again
+        consensus.maxConsecutiveLabyrinthBlocks = 2;             // Maximum labyrinth blocks that can occur consecutively before a PoW block is required
+        consensus.labyrinthDifficultyWindow = 36;                // How many blocks the SMA averages over in labyrinth difficulty adjust
 
-        // Cascoin: MinotaurX+Hive1.2-related consensus fields
+        // Cascoin: MinotaurX+Labyrinth1.2-related consensus fields
         consensus.lwmaAveragingWindow = 90;                 // Averaging window size for LWMA diff adjust
         consensus.powTypeLimits.emplace_back(uint256S("0x000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"));   // sha256d limit
         consensus.powTypeLimits.emplace_back(uint256S("0x000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"));   // MinotaurX limit
@@ -332,16 +403,65 @@ public:
         consensus.nickCreationAntiDust      = 10000;        // Portion of creation cost burnt in 2nd output
         //consensus.firstRialtoBlock = uint256S("0xb602f3f5093626bea32c5b9cf499de562e7a364dbe55ee3d34211e7f15502a7e");   // Block 500: First block to consider for Rialto registrations (only required if launching without a UASF)
 
+        // Cascoin: CVM (Cascoin Virtual Machine) related consensus fields
+        consensus.cvmActivationHeight       = 500;                                      // Activate CVM at block 500 (earlier for testing)
+        consensus.cvmMaxGasPerBlock         = 10000000;                                 // 10M gas per block
+        consensus.cvmMaxGasPerTx            = 1000000;                                  // 1M gas per transaction
+        consensus.cvmMaxCodeSize            = 24576;                                    // 24KB max contract size
+
+        // Cascoin: L2 (Layer 2 burn-and-mint) activation height (testnet: early).
+        consensus.l2ActivationHeight        = 500;                                      // Activate L2 anchoring/minting at block 500 (earlier for testing)
+
+        // Cascoin: CVM per-block subsidy maximum. The live testnet chain (tip
+        // ~7131) already contains blocks that predate this stricter rule and
+        // whose subsidy exceeds the cap; enforcing it from cvmActivationHeight
+        // (500) retroactively rejected them and stalled every upgraded node.
+        // Activate it just above the current tip so existing history stays valid
+        // and the cap applies only to newly mined blocks.
+        consensus.cvmSubsidyMaxActivationHeight = 7132;                                 // Enforce CVM per-block subsidy cap from block 7132 (current tip 7131 + 1)
+
+        // Cascoin: CVM opcode completion (OP_PUBKEY + cross-contract OP_CALL).
+        // Set two blocks above the current live testnet tip (7239) so the new
+        // opcode behaviour activates almost immediately and can be exercised by
+        // mining, while all already-validated history stays reproducible.
+        consensus.cvmOpcodeV2ActivationHeight = 7241;                                    // OP_PUBKEY / OP_CALL become functional at block 7241
+
+        // Cascoin: HAT v2 validator payments become a consensus rule here.
+        // MUST stay above the live tip: the existing testnet chain contains
+        // blocks that pay 100% to the miner, and enforcing the split
+        // retroactively would reject them and stall every upgraded node (the
+        // same failure mode documented for the subsidy cap above). Set two
+        // blocks above the current tip (7239) so it activates right away.
+        consensus.cvmValidatorPaymentActivationHeight = 7241;                            // Enforce coinbase validator payments from block 7241
+
+        // Cascoin: Anti-Scam Reputation System (ASRS) related consensus fields
+        consensus.asrsActivationHeight      = 500;                                      // Activate ASRS at block 500 (earlier for testing)
+        consensus.asrsMinVotingPower        = 1;                                        // Minimum voting power to participate
+        consensus.asrsMaxScoreChange        = 1000;                                     // Max score change per vote
+
+        // Cascoin: Post-Quantum Cryptography (PQC) related consensus fields
+        // Requirements: 6.2 (testnet activation at block 50000)
+        consensus.quantumActivationHeight   = 5680;                                    // Activate quantum at block 50000 (current: ~5377)
+        consensus.maxQuantumSignatureSize   = 700;                                      // Maximum FALCON-512 signature size
+        consensus.maxQuantumPubKeySize      = 897;                                      // FALCON-512 public key size
+        consensus.cvmQuantumVerifyGas       = 3000;                                     // Gas cost for VERIFY_SIG_QUANTUM in CVM
+
+        // Cascoin: Quantum: Deployment
+        consensus.vDeployments[Consensus::DEPLOYMENT_QUANTUM].bit = 11;
+        consensus.vDeployments[Consensus::DEPLOYMENT_QUANTUM].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;  // Always active for testnet
+        consensus.vDeployments[Consensus::DEPLOYMENT_QUANTUM].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;  // No timeout
+
         // The best chain should have at least this much work.
         consensus.nMinimumChainWork = uint256S("0x00");  // Block 412
 
         // By default assume that the signatures in ancestors of this block are valid.
         consensus.defaultAssumeValid = uint256S("0x00"); // Block 412
 
-        pchMessageStart[0] = 0xca;
-        pchMessageStart[1] = 0x5c;
-        pchMessageStart[2] = 0x01;
-        pchMessageStart[3] = 0xcf;
+        // Testnet uses different magic bytes to prevent connecting to mainnet
+        pchMessageStart[0] = 0xfc;
+        pchMessageStart[1] = 0xc1;
+        pchMessageStart[2] = 0xb7;
+        pchMessageStart[3] = 0xdc;
         nDefaultPort = 22223;
         nPruneAfterHeight = 1000;
 
@@ -353,10 +473,11 @@ public:
         vFixedSeeds.clear();
         vSeeds.emplace_back("testseed.cascoin.net");
 
-        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1, 40);
-        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1, 8);
-        base58Prefixes[SCRIPT_ADDRESS2] = std::vector<unsigned char>(1, 50);
-        base58Prefixes[SECRET_KEY] = std::vector<unsigned char>(1, 188);
+        // Testnet uses different address prefixes (111 = 't' prefix like Bitcoin testnet)
+        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1, 111);
+        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1, 196);
+        base58Prefixes[SCRIPT_ADDRESS2] = std::vector<unsigned char>(1, 58);
+        base58Prefixes[SECRET_KEY] = std::vector<unsigned char>(1, 239);
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
 
@@ -411,6 +532,9 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].bit = 1;
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_CVM_EVM].bit = 10;
+        consensus.vDeployments[Consensus::DEPLOYMENT_CVM_EVM].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_CVM_EVM].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
 
         // Cascoin fields
         consensus.powForkTime = 1543765622;                 // Time of PoW hash method change (block 100)
@@ -422,9 +546,69 @@ public:
 //        consensus.premineOutputScript = CScript(vch.begin(), vch.end());	// Output script for premine block (CashierDaZEsyBQkuvv4c2uPZFx6m2XTgT)
         consensus.premineOutputScript = CScript();
         consensus.totalMoneySupplyHeight = 6215968;         // Height at which TMS is reached, do not issue rewards past this point (Note, not accurate value for testnet)
-        consensus.hiveNonceMarker = 192;                    // Nonce marker for hivemined blocks
-        // Cascoin: Add powLimitHive for regtest, matching the other networks for consistency during bootstrap
-        consensus.powLimitHive = uint256S("000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // Target for ~2^20 work, good for CPU bootstrap
+        consensus.labyrinthNonceMarker = 192;                    // Nonce marker for labyrinthmined blocks
+        // Cascoin: Add powLimitLabyrinth for regtest, matching the other networks for consistency during bootstrap
+        consensus.powLimitLabyrinth = uint256S("000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // Target for ~2^20 work, good for CPU bootstrap
+
+        // Cascoin: MinotaurX+Labyrinth1.2-related consensus fields
+        consensus.lwmaAveragingWindow = 90;                 // Averaging window size for LWMA diff adjust
+        consensus.powTypeLimits.emplace_back(uint256S("0x000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"));   // sha256d limit
+        consensus.powTypeLimits.emplace_back(uint256S("0x000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"));   // MinotaurX limit
+
+        // Cascoin: Labyrinth: Consensus Fields (regtest specific defaults)
+        consensus.minMouseCost = 10000;
+        consensus.mouseCostFactor = 2500;
+        consensus.mouseGestationBlocks = 48*24;               // reasonable default
+        consensus.mouseLifespanBlocks = 48*24*14;             // reasonable default
+        consensus.labyrinthTargetAdjustAggression = 30;
+        consensus.labyrinthBlockSpacingTarget = 2;
+        consensus.labyrinthBlockSpacingTargetTypical = 3;
+        consensus.labyrinthBlockSpacingTargetTypical_1_1 = 2;
+
+        // Cascoin: Rialto-related consensus fields
+        consensus.nickCreationAddress = "tKJjaPcSS3nXYBN4QmmYnSanr9oUhSXAZB";        // Nick creation address (regtest uses same as testnet)
+        consensus.nickCreationCost3Char     = 100000000000; // Minimum costs to register a nick
+        consensus.nickCreationCost4Char     = 5000000000;
+        consensus.nickCreationCostStandard  = 100000000;
+        consensus.nickCreationAntiDust      = 10000;        // Portion of creation cost burnt in 2nd output
+
+        // Cascoin: CVM (Cascoin Virtual Machine) related consensus fields
+        consensus.cvmActivationHeight       = 0;                                        // Activate CVM immediately for regtest
+        consensus.cvmMaxGasPerBlock         = 10000000;                                 // 10M gas per block
+        consensus.cvmMaxGasPerTx            = 1000000;                                  // 1M gas per transaction
+        consensus.cvmMaxCodeSize            = 24576;                                    // 24KB max contract size
+
+        // Cascoin: L2 (Layer 2 burn-and-mint) activation height (regtest: immediate).
+        consensus.l2ActivationHeight        = 0;                                        // Activate L2 anchoring/minting immediately for regtest
+
+        // Cascoin: CVM per-block subsidy maximum active from genesis in regtest
+        // so the subsidy-cap unit/functional tests keep exercising the rule.
+        consensus.cvmSubsidyMaxActivationHeight = 0;                                    // Enforce CVM per-block subsidy cap immediately for regtest
+
+        // Cascoin: CVM opcode completion and validator-payment enforcement are
+        // active from genesis in regtest so the unit/functional tests exercise
+        // the post-activation rules directly. A block with no gas-fee-bearing
+        // contract transactions owes no validator share, so ordinary regtest
+        // mining is unaffected.
+        consensus.cvmOpcodeV2ActivationHeight = 0;                                      // OP_PUBKEY / OP_CALL functional immediately for regtest
+        consensus.cvmValidatorPaymentActivationHeight = 0;                              // Enforce coinbase validator payments immediately for regtest
+
+        // Cascoin: Anti-Scam Reputation System (ASRS) related consensus fields
+        consensus.asrsActivationHeight      = 0;                                        // Activate ASRS immediately for regtest
+        consensus.asrsMinVotingPower        = 1;                                        // Minimum voting power to participate
+        consensus.asrsMaxScoreChange        = 1000;                                     // Max score change per vote
+
+        // Cascoin: Post-Quantum Cryptography (PQC) related consensus fields
+        // Requirements: 6.3 (regtest activation at block 1)
+        consensus.quantumActivationHeight   = 1;                                        // Activate quantum at block 1 for testing
+        consensus.maxQuantumSignatureSize   = 700;                                      // Maximum FALCON-512 signature size
+        consensus.maxQuantumPubKeySize      = 897;                                      // FALCON-512 public key size
+        consensus.cvmQuantumVerifyGas       = 3000;                                     // Gas cost for VERIFY_SIG_QUANTUM in CVM
+
+        // Cascoin: Quantum: Deployment (always active for regtest)
+        consensus.vDeployments[Consensus::DEPLOYMENT_QUANTUM].bit = 11;
+        consensus.vDeployments[Consensus::DEPLOYMENT_QUANTUM].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_QUANTUM].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
 
         // The best chain should have at least this much work.
         consensus.nMinimumChainWork = uint256S("0x00");
@@ -432,10 +616,11 @@ public:
         // By default assume that the signatures in ancestors of this block are valid.
         consensus.defaultAssumeValid = uint256S("0x00");
 
-        pchMessageStart[0] = 0xca;
-        pchMessageStart[1] = 0x5c;
-        pchMessageStart[2] = 0x01;
-        pchMessageStart[3] = 0xcf;
+        // Regtest uses different magic bytes to prevent connecting to mainnet/testnet
+        pchMessageStart[0] = 0xfa;
+        pchMessageStart[1] = 0xbf;
+        pchMessageStart[2] = 0xb5;
+        pchMessageStart[3] = 0xda;
         nDefaultPort = 22224;
         nPruneAfterHeight = 1000;
 
@@ -463,10 +648,11 @@ public:
             0
         };
 
-        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1, 40);
-        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1, 8);
-        base58Prefixes[SCRIPT_ADDRESS2] = std::vector<unsigned char>(1, 50);
-        base58Prefixes[SECRET_KEY] = std::vector<unsigned char>(1, 188);
+        // Regtest uses different address prefixes (111 = 't' prefix)
+        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1, 111);
+        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1, 196);
+        base58Prefixes[SCRIPT_ADDRESS2] = std::vector<unsigned char>(1, 58);
+        base58Prefixes[SECRET_KEY] = std::vector<unsigned char>(1, 239);
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
 
@@ -477,7 +663,11 @@ public:
 static std::unique_ptr<CChainParams> globalChainParams;
 
 const CChainParams &Params() {
-    assert(globalChainParams);
+    // Be robust against early thread startup: wait until SelectParams() ran
+    // instead of throwing across threads which can terminate the process.
+    while (!globalChainParams) {
+        MilliSleep(1); // avoid busy spin; utiltime.h provides MilliSleep
+    }
     return *globalChainParams;
 }
 

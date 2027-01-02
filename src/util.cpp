@@ -256,9 +256,12 @@ const CLogCategoryDesc LogCategories[] =
     {BCLog::COINDB, "coindb"},
     {BCLog::QT, "qt"},
     {BCLog::LEVELDB, "leveldb"},
-    {BCLog::HIVE, "hive"},  // Cascoin: Hive
-    {BCLog::MINOTAURX, "minotaurx"},  // Cascoin: MinotaurX+Hive1.2
+    {BCLog::LABYRINTH, "labyrinth"},  // Cascoin: Labyrinth
+    {BCLog::MINOTAURX, "minotaurx"},  // Cascoin: MinotaurX+Labyrinth1.2
     {BCLog::RIALTO, "rialto"},        // Cascoin: Rialto
+    {BCLog::CVM, "cvm"},              // Cascoin: CVM smart contracts
+    {BCLog::L2, "l2"},                // Cascoin: L2 Layer 2 system
+    {BCLog::QUANTUM, "quantum"},      // Cascoin: post-quantum (FALCON-512) crypto
     {BCLog::ALL, "1"},
     {BCLog::ALL, "all"},
 };
@@ -487,7 +490,11 @@ static bool InterpretBool(const std::string& strValue)
 {
     if (strValue.empty())
         return true;
-    return (atoi(strValue) != 0);
+    int32_t result = 0;
+    if (ParseInt32(strValue, &result)) {
+        return result != 0;
+    }
+    return false;
 }
 
 /** Turn -noX into -X=0 */
@@ -1007,7 +1014,7 @@ bool SetupNetworking()
     return true;
 }
 
-// Cascoin: Hive: Mining Optimisations: Return number of virt cores
+// Cascoin: Labyrinth: Mining Optimisations: Return number of virt cores
 int GetNumVirtualCores() {
     return boost::thread::hardware_concurrency();
 }

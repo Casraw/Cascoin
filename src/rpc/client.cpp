@@ -91,20 +91,20 @@ static const CRPCConvertParam vRPCConvertParams[] =
     { "createrawtransaction", 1, "outputs" },
     { "createrawtransaction", 2, "locktime" },
     { "createrawtransaction", 3, "replaceable" },
-    { "createrawbct", 0, "inputs" },                // Cascoin: Hive: Create a Raw BCT
-    { "createrawbct", 1, "mice_count" },             // Cascoin: Hive: Create a Raw BCT
-    { "createrawbct", 3, "community_contrib" },     // Cascoin: Hive: Create a Raw BCT
-    { "createrawbct", 4, "locktime" },              // Cascoin: Hive: Create a Raw BCT
-    { "createmice", 0, "beecount" },                // Cascoin: Hive: Create a BCT
-    { "createmice", 1, "community_contrib" },       // Cascoin: Hive: Create a BCT
-    { "getbeecost", 0, "height" },                  // Cascoin: Hive: Get cost of a single bee
-    { "gethiveinfo", 0, "include_dead" },           // Cascoin: Hive: Get hive info
-    { "gethiveinfo", 1, "min_honey_confirms" },     // Cascoin: Hive: Get hive info
-    { "getbctinfo", 1, "min_honey_confirms" },      // Cascoin: Hive: Get single BCT info
-    { "getnetworkhiveinfo", 0, "include_graph" },   // Cascoin: Hive: Get network hive info
-    { "sethiveparams", 0, "hivecheckdelay"},        // Cascoin: Hive: Mining optimisations: Set hive mining params
-    { "sethiveparams", 1, "hivecheckthreads"},      // Cascoin: Hive: Mining optimisations: Set hive mining params
-    { "sethiveparams", 2, "hiveearlyabort"},        // Cascoin: Hive: Mining optimisations: Set hive mining params
+    { "createrawbct", 0, "inputs" },                // Cascoin: Labyrinth: Create a Raw BCT
+    { "createrawbct", 1, "mice_count" },             // Cascoin: Labyrinth: Create a Raw BCT
+    { "createrawbct", 3, "community_contrib" },     // Cascoin: Labyrinth: Create a Raw BCT
+    { "createrawbct", 4, "locktime" },              // Cascoin: Labyrinth: Create a Raw BCT
+    { "createmice", 0, "mousecount" },                // Cascoin: Labyrinth: Create a BCT
+    { "createmice", 1, "community_contrib" },       // Cascoin: Labyrinth: Create a BCT
+    { "getmousecost", 0, "height" },                  // Cascoin: Labyrinth: Get cost of a single mouse
+    { "getlabyrinthinfo", 0, "include_dead" },           // Cascoin: Labyrinth: Get labyrinth info
+    { "getlabyrinthinfo", 1, "min_cheese_confirms" },     // Cascoin: Labyrinth: Get labyrinth info
+    { "getbctinfo", 1, "min_cheese_confirms" },      // Cascoin: Labyrinth: Get single BCT info
+    { "getnetworklabyrinthinfo", 0, "include_graph" },   // Cascoin: Labyrinth: Get network labyrinth info
+    { "setlabyrinthparams", 0, "labyrinthcheckdelay"},        // Cascoin: Labyrinth: Mining optimisations: Set labyrinth mining params
+    { "setlabyrinthparams", 1, "labyrinthcheckthreads"},      // Cascoin: Labyrinth: Mining optimisations: Set labyrinth mining params
+    { "setlabyrinthparams", 2, "labyrinthearlyabort"},        // Cascoin: Labyrinth: Mining optimisations: Set labyrinth mining params
     { "decoderawtransaction", 1, "iswitness" },
     { "signrawtransaction", 1, "prevtxs" },
     { "signrawtransaction", 2, "privkeys" },
@@ -157,6 +157,51 @@ static const CRPCConvertParam vRPCConvertParams[] =
     { "echojson", 9, "arg9" },
     { "rescanblockchain", 0, "start_height"},
     { "rescanblockchain", 1, "stop_height"},
+    // L2 RPC commands
+    { "l2_getchaininfo", 0, "chainid" },
+    { "l2_getbalance", 1, "chainid" },
+    { "l2_getblockbynumber", 0, "blocknumber" },
+    { "l2_getblockbynumber", 1, "chainid" },
+    { "l2_deploy", 1, "blocktime" },
+    { "l2_deploy", 2, "gaslimit" },
+    { "l2_deploy", 3, "challengeperiod" },
+    { "l2_announcesequencer", 0, "stake" },
+    { "l2_announcesequencer", 1, "hatscore" },
+    { "l2_getsequencers", 0, "eligibleonly" },
+    // Task 12: l2_deposit and l2_withdraw removed (Requirements: 11.1, 11.4)
+    // Use the new burn-and-mint model: l2_createburntx, l2_sendburntx, l2_getburnstatus
+    { "l2_createcommitment", 0, "blocknumber" },
+    { "l2_getcommitment", 0, "blocknumber" },
+    { "l2_submitfraudproof", 0, "blocknumber" },
+    { "l2_createforcedtx", 3, "nonce" },
+    { "l2_getminthistory", 0, "from_block" },
+    { "l2_getminthistory", 1, "to_block" },
+    { "l2_getwithdrawalstatus", 1, "chainid" },
+    { "l2_sendtransaction", 1, "amount" },
+    { "l2_sendtransaction", 2, "gas" },
+    { "l2_sendtransaction", 3, "gasprice" },
+    { "l2_sendtransaction", 4, "nonce" },
+    { "l2_sendtransaction", 5, "chainid" },
+    { "l2_getregisteredchains", 0, "activeonly" },
+    { "l2_updatechainstatus", 0, "chainid" },
+    // Cascoin: Web-of-Trust / reputation numeric parameters.
+    // Without these, cascoin-cli passes numeric args as JSON strings, which
+    // breaks handlers that read them via get_int()/get_int64() (e.g. the
+    // getweightedreputation "maxdepth" argument reported "JSON value is not an
+    // integer as expected"). The weight/bond/vote handlers already tolerate a
+    // string, but converting here also enables named-argument invocation.
+    { "getweightedreputation", 2, "maxdepth" },
+    { "listtrustrelations", 0, "max_count" },
+    { "listreputations", 0, "threshold" },
+    { "listreputations", 1, "count" },
+    { "addtrust", 1, "weight" },
+    { "addtrust", 2, "bond" },
+    { "sendtrustrelation", 1, "weight" },
+    { "sendtrustrelation", 2, "bond" },
+    { "sendbondedvote", 1, "vote" },
+    { "sendbondedvote", 2, "bond" },
+    { "votereputation", 1, "vote" },
+    { "sendcvmvote", 1, "vote" },
 };
 
 class CRPCConvertTable

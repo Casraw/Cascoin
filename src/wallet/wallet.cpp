@@ -30,6 +30,12 @@
 #include <utilmoneystr.h>
 #include <wallet/fees.h>
 #include <rialto.h>  // Cascoin: Rialto: For IsValidNick()
+#include <cvm/softfork.h>  // Cascoin: CVM/EVM contract transactions
+#include <cvm/cvm.h>  // Cascoin: CVM constants and validation
+#include <cvm/contract.h>  // Cascoin: CVM contract validation
+#include <cvm/fee_calculator.h>  // Cascoin: CVM gas-based fee floor for deploy/call
+#include <crypto/quantum/falcon.h>  // Cascoin: Quantum Labyrinth support
+#include <address_quantum.h>        // Cascoin: Quantum address support
 
 #include <assert.h>
 #include <future>
@@ -37,7 +43,7 @@
 #include <boost/algorithm/string/replace.hpp>
 #include <boost/thread.hpp>
 
-#include <script/ismine.h>  // Cascoin: Hive
+#include <script/ismine.h>  // Cascoin: Labyrinth
 #include <random>
 
 std::vector<CWalletRef> vpwallets;
@@ -2704,66 +2710,66 @@ OutputType CWallet::TransactionChangeType(OutputType change_type, const std::vec
     // else use g_address_type for change
     return g_address_type;
 }
-// Cascoin: Hive: Unlock for hive mining purposes only.
-// Cascoin: Rialto: Renamed from fWalletUnlockHiveOnly to reflect usage.
+// Cascoin: Labyrinth: Unlock for labyrinth mining purposes only.
+// Cascoin: Rialto: Renamed from fWalletUnlockLabyrinthOnly to reflect usage.
 bool fWalletUnlockWithoutTransactions = false;
 
-// Cascoin: Hive: Return info for a single BCT known by this wallet, optionally scanning for blocks minted by bees from this BCT
-CBeeCreationTransactionInfo CWallet::GetBCT(const CWalletTx& wtx, bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minHoneyConfirmations) {
-    CBeeCreationTransactionInfo bct;
+// Cascoin: Labyrinth: Return info for a single BCT known by this wallet, optionally scanning for blocks minted by mice from this BCT
+CMouseCreationTransactionInfo CWallet::GetBCT(const CWalletTx& wtx, bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minCheeseConfirmations) {
+    CMouseCreationTransactionInfo bct;
 
     if (chainActive.Height() == 0)  // Don't continue if chainActive is invalid; we may be reindexing
         return bct;
 
-    int maxDepth = consensusParams.beeGestationBlocks + consensusParams.beeLifespanBlocks;
+    int maxDepth = consensusParams.mouseGestationBlocks + consensusParams.mouseLifespanBlocks;
 
-    CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.beeCreationAddress));
-    CScript scriptPubKeyCF = GetScriptForDestination(DecodeDestination(consensusParams.hiveCommunityAddress));
+    CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.mouseCreationAddress));
+    CScript scriptPubKeyCF = GetScriptForDestination(DecodeDestination(consensusParams.labyrinthCommunityAddress));
 
     // Make sure it's really a BCT
-    CAmount beeFeePaid;
-    CScript scriptPubKeyHoney;
-    if (!wtx.tx->IsBCT(consensusParams, scriptPubKeyBCF, &beeFeePaid, &scriptPubKeyHoney))
+    CAmount mouseFeePaid;
+    CScript scriptPubKeyCheese;
+    if (!wtx.tx->IsBCT(consensusParams, scriptPubKeyBCF, &mouseFeePaid, &scriptPubKeyCheese))
         return bct;
 
-    // Grab honey address
-    CTxDestination honeyDestination;
-    if (!ExtractDestination(scriptPubKeyHoney, honeyDestination)) {
-        LogPrintf ("** Couldn't extract destination from BCT %s (dest=%s)\n", wtx.GetHash().GetHex(), HexStr(scriptPubKeyHoney));
+    // Grab cheese address
+    CTxDestination cheeseDestination;
+    if (!ExtractDestination(scriptPubKeyCheese, cheeseDestination)) {
+        LogPrintf ("** Couldn't extract destination from BCT %s (dest=%s)\n", wtx.GetHash().GetHex(), HexStr(scriptPubKeyCheese));
         return bct;
     }
-    std::string honeyAddress = EncodeDestination(honeyDestination);
+    std::string cheeseAddress = EncodeDestination(cheeseDestination);
 
     // Check lifespan & maturity
     int depth = wtx.GetDepthInMainChain();
     int blocksLeft = maxDepth - depth;
-    blocksLeft++;   // Bee life starts at zero immediately AFTER the BCT appears in a block.
+    blocksLeft++;   // Mouse life starts at zero immediately AFTER the BCT appears in a block.
     bool isMature = false;
     std::string status = "immature";
     if (blocksLeft < 1) {
-        if (!includeDead)   // Skip dead bees unless explicitly including them
+        if (!includeDead)   // Skip dead mice unless explicitly including them
             return bct;
         blocksLeft = 0;
         status = "expired";
         isMature = true;    // We still want to calc rewards
     } else {
-        if (depth > consensusParams.beeGestationBlocks) {
+        if (depth > consensusParams.mouseGestationBlocks) {
             status = "mature";
             isMature = true;
         }
     }
 
-    // Find bee count & community donation status
+    // Find mouse count & community donation status
     int height = chainActive.Height() - depth;
-    CAmount beeCost = GetBeeCost(height, consensusParams);
+    CAmount mouseCost = GetMouseCost(height, consensusParams);
     bool communityContrib = false;
     if (wtx.tx->vout.size() > 1 && wtx.tx->vout[1].scriptPubKey == scriptPubKeyCF) {
-        beeFeePaid += wtx.tx->vout[1].nValue;            // Add any community fund contribution back to the total paid
+        mouseFeePaid += wtx.tx->vout[1].nValue;            // Add any community fund contribution back to the total paid
         communityContrib = true;
     }
-    int beeCount = beeFeePaid / beeCost;
+    int mouseCount = mouseFeePaid / mouseCost;
 
-    // If mature, check for coinbase transactions from blocks minted by a bee from this BCT
+    // If mature, check for coinbase transactions from blocks minted by a mouse from this BCT
     std::string bctTxid = wtx.GetHash().GetHex();
     int blocksFound = 0;
     CAmount rewardsPaid = 0;
@@ -2772,11 +2778,11 @@ CBeeCreationTransactionInfo CWallet::GetBCT(const CWalletTx& wtx, bool includeDe
             const CWalletTx& wtx2 = pairWtx2.second;
 
             // Skip non-CBTs
-            if (!wtx2.IsHiveCoinBase())
+            if (!wtx2.IsLabyrinthCoinBase())
                 continue;
 
             // Skip unconfirmed transactions and orphans
-            if (wtx2.GetDepthInMainChain() < minHoneyConfirmations)
+            if (wtx2.GetDepthInMainChain() < minCheeseConfirmations)
                 continue;
 
             // Grab the txid (bytes 14-78)
@@ -2798,81 +2804,86 @@ CBeeCreationTransactionInfo CWallet::GetBCT(const CWalletTx& wtx, bool includeDe
 
     bct.txid = bctTxid;
     bct.time = time;
-    bct.beeCount = beeCount;
-    bct.beeFeePaid = beeFeePaid;
+    bct.mouseCount = mouseCount;
+    bct.mouseFeePaid = mouseFeePaid;
     bct.communityContrib = communityContrib;
-    bct.beeStatus = status;
-    bct.honeyAddress = honeyAddress;
+    bct.mouseStatus = status;
+    bct.cheeseAddress = cheeseAddress;
     bct.rewardsPaid = rewardsPaid;
     bct.blocksFound = blocksFound;
     bct.blocksLeft = blocksLeft;
-    bct.profit = rewardsPaid - beeFeePaid;
+    bct.profit = rewardsPaid - mouseFeePaid;
+    
+    // Set height information for UI calculations
+    bct.creationHeight = height;
+    bct.maturityHeight = height + consensusParams.mouseGestationBlocks;
+    bct.expirationHeight = height + consensusParams.mouseGestationBlocks + consensusParams.mouseLifespanBlocks;
 
     return bct;
 }
 
-// Cascoin: Hive: Optimized version of GetBCT that uses pre-built lookup map for rewards
-CBeeCreationTransactionInfo CWallet::GetBCTOptimized(const CWalletTx& wtx, bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minHoneyConfirmations, const std::map<std::string, std::pair<int, CAmount>>& hiveCoinbaseMap) {
-    CBeeCreationTransactionInfo bct;
+// Cascoin: Labyrinth: Optimized version of GetBCT that uses pre-built lookup map for rewards
+CMouseCreationTransactionInfo CWallet::GetBCTOptimized(const CWalletTx& wtx, bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minCheeseConfirmations, const std::map<std::string, std::pair<int, CAmount>>& labyrinthCoinbaseMap) {
+    CMouseCreationTransactionInfo bct;
 
     if (chainActive.Height() == 0)  // Don't continue if chainActive is invalid; we may be reindexing
         return bct;
 
-    int maxDepth = consensusParams.beeGestationBlocks + consensusParams.beeLifespanBlocks;
+    int maxDepth = consensusParams.mouseGestationBlocks + consensusParams.mouseLifespanBlocks;
 
-    CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.beeCreationAddress));
-    CScript scriptPubKeyCF = GetScriptForDestination(DecodeDestination(consensusParams.hiveCommunityAddress));
+    CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.mouseCreationAddress));
+    CScript scriptPubKeyCF = GetScriptForDestination(DecodeDestination(consensusParams.labyrinthCommunityAddress));
 
     // Make sure it's really a BCT
-    CAmount beeFeePaid;
-    CScript scriptPubKeyHoney;
-    if (!wtx.tx->IsBCT(consensusParams, scriptPubKeyBCF, &beeFeePaid, &scriptPubKeyHoney))
+    CAmount mouseFeePaid;
+    CScript scriptPubKeyCheese;
+    if (!wtx.tx->IsBCT(consensusParams, scriptPubKeyBCF, &mouseFeePaid, &scriptPubKeyCheese))
         return bct;
 
-    // Grab honey address
-    CTxDestination honeyDestination;
-    if (!ExtractDestination(scriptPubKeyHoney, honeyDestination)) {
-        LogPrintf ("** Couldn't extract destination from BCT %s (dest=%s)\n", wtx.GetHash().GetHex(), HexStr(scriptPubKeyHoney));
+    // Grab cheese address
+    CTxDestination cheeseDestination;
+    if (!ExtractDestination(scriptPubKeyCheese, cheeseDestination)) {
+        LogPrintf ("** Couldn't extract destination from BCT %s (dest=%s)\n", wtx.GetHash().GetHex(), HexStr(scriptPubKeyCheese));
         return bct;
     }
-    std::string honeyAddress = EncodeDestination(honeyDestination);
+    std::string cheeseAddress = EncodeDestination(cheeseDestination);
 
     // Check lifespan & maturity
     int depth = wtx.GetDepthInMainChain();
     int blocksLeft = maxDepth - depth;
-    blocksLeft++;   // Bee life starts at zero immediately AFTER the BCT appears in a block.
+    blocksLeft++;   // Mouse life starts at zero immediately AFTER the BCT appears in a block.
     bool isMature = false;
     std::string status = "immature";
     if (blocksLeft < 1) {
-        if (!includeDead)   // Skip dead bees unless explicitly including them
+        if (!includeDead)   // Skip dead mice unless explicitly including them
             return bct;
         blocksLeft = 0;
         status = "expired";
         isMature = true;    // We still want to calc rewards
     } else {
-        if (depth > consensusParams.beeGestationBlocks) {
+        if (depth > consensusParams.mouseGestationBlocks) {
             status = "mature";
             isMature = true;
         }
     }
 
-    // Find bee count & community donation status
+    // Find mouse count & community donation status
     int height = chainActive.Height() - depth;
-    CAmount beeCost = GetBeeCost(height, consensusParams);
+    CAmount mouseCost = GetMouseCost(height, consensusParams);
     bool communityContrib = false;
     if (wtx.tx->vout.size() > 1 && wtx.tx->vout[1].scriptPubKey == scriptPubKeyCF) {
-        beeFeePaid += wtx.tx->vout[1].nValue;            // Add any community fund contribution back to the total paid
+        mouseFeePaid += wtx.tx->vout[1].nValue;            // Add any community fund contribution back to the total paid
         communityContrib = true;
     }
-    int beeCount = beeFeePaid / beeCost;
+    int mouseCount = mouseFeePaid / mouseCost;
 
     // Use pre-built lookup map for rewards instead of scanning entire mapWallet
     std::string bctTxid = wtx.GetHash().GetHex();
     int blocksFound = 0;
     CAmount rewardsPaid = 0;
     if (isMature && scanRewards) {
-        auto it = hiveCoinbaseMap.find(bctTxid);
-        if (it != hiveCoinbaseMap.end()) {
+        auto it = labyrinthCoinbaseMap.find(bctTxid);
+        if (it != labyrinthCoinbaseMap.end()) {
             blocksFound = it->second.first;
             rewardsPaid = it->second.second;
         }
@@ -2884,33 +2895,38 @@ CBeeCreationTransactionInfo CWallet::GetBCTOptimized(const CWalletTx& wtx, bool 
 
     bct.txid = bctTxid;
     bct.time = time;
-    bct.beeCount = beeCount;
-    bct.beeFeePaid = beeFeePaid;
+    bct.mouseCount = mouseCount;
+    bct.mouseFeePaid = mouseFeePaid;
     bct.communityContrib = communityContrib;
-    bct.beeStatus = status;
-    bct.honeyAddress = honeyAddress;
+    bct.mouseStatus = status;
+    bct.cheeseAddress = cheeseAddress;
     bct.rewardsPaid = rewardsPaid;
     bct.blocksFound = blocksFound;
     bct.blocksLeft = blocksLeft;
-    bct.profit = rewardsPaid - beeFeePaid;
+    bct.profit = rewardsPaid - mouseFeePaid;
+    
+    // Set height information for UI calculations
+    bct.creationHeight = height;
+    bct.maturityHeight = height + consensusParams.mouseGestationBlocks;
+    bct.expirationHeight = height + consensusParams.mouseGestationBlocks + consensusParams.mouseLifespanBlocks;
 
     return bct;
 }
 
-// Cascoin: Hive: Return all BCTs known by this wallet, optionally including dead bees and optionally scanning for blocks minted by bees from each BCT
-std::vector<CBeeCreationTransactionInfo> CWallet::GetBCTs(bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minHoneyConfirmations) {
-    std::vector<CBeeCreationTransactionInfo> bcts;
+// Cascoin: Labyrinth: Return all BCTs known by this wallet, optionally including dead mice and optionally scanning for blocks minted by mice from each BCT
+std::vector<CMouseCreationTransactionInfo> CWallet::GetBCTs(bool includeDead, bool scanRewards, const Consensus::Params& consensusParams, int minCheeseConfirmations) {
+    std::vector<CMouseCreationTransactionInfo> bcts;
 
     if (chainActive.Height() == 0)  // Don't continue if chainActive is invalid; we may be reindexing
         return bcts;
 
-    CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.beeCreationAddress));
-    CScript scriptPubKeyCF = GetScriptForDestination(DecodeDestination(consensusParams.hiveCommunityAddress));
+    CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.mouseCreationAddress));
+    CScript scriptPubKeyCF = GetScriptForDestination(DecodeDestination(consensusParams.labyrinthCommunityAddress));
 
     // Pre-compute our BCT txids to restrict reward aggregation only to relevant coinbases
     std::set<std::string> myBctIds;
     {
-        CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.beeCreationAddress));
+        CScript scriptPubKeyBCF = GetScriptForDestination(DecodeDestination(consensusParams.mouseCreationAddress));
         for (const std::pair<uint256, CWalletTx>& pairWtx : mapWallet) {
             const CWalletTx& wtx = pairWtx.second;
             if (wtx.IsCoinBase()) continue;
@@ -2920,17 +2936,17 @@ std::vector<CBeeCreationTransactionInfo> CWallet::GetBCTs(bool includeDead, bool
         }
     }
 
-    // Lookup map for hive coinbase transactions restricted to our BCT ids
-    std::map<std::string, std::pair<int, CAmount>> hiveCoinbaseMap;
+    // Lookup map for labyrinth coinbase transactions restricted to our BCT ids
+    std::map<std::string, std::pair<int, CAmount>> labyrinthCoinbaseMap;
     if (scanRewards && !myBctIds.empty()) {
         for (const std::pair<uint256, CWalletTx>& pairWtx : mapWallet) {
             const CWalletTx& wtx = pairWtx.second;
 
-            // Only process hive coinbase transactions
-            if (!wtx.IsHiveCoinBase()) continue;
+            // Only process labyrinth coinbase transactions
+            if (!wtx.IsLabyrinthCoinBase()) continue;
 
             // Skip unconfirmed transactions
-            if (wtx.GetDepthInMainChain() < minHoneyConfirmations) continue;
+            if (wtx.GetDepthInMainChain() < minCheeseConfirmations) continue;
 
             // Extract the BCT txid from the coinbase transaction
             if (wtx.tx->vout.size() > 0 && wtx.tx->vout[0].scriptPubKey.size() >= 78) {
@@ -2940,14 +2956,14 @@ std::vector<CBeeCreationTransactionInfo> CWallet::GetBCTs(bool includeDead, bool
                 // Only accumulate if this coinbase references one of our BCTs
                 if (myBctIds.find(blockTxidStr) == myBctIds.end()) continue;
 
-                auto &entry = hiveCoinbaseMap[blockTxidStr];
+                auto &entry = labyrinthCoinbaseMap[blockTxidStr];
                 entry.first++;  // blocks found
                 if (wtx.tx->vout.size() > 1) {
                     entry.second += wtx.tx->vout[1].nValue;  // rewards
                 }
             }
         }
-        LogPrintf("Processed %u wallet transactions for coinbase rewards (map size: %u)\n", (unsigned)mapWallet.size(), (unsigned)hiveCoinbaseMap.size());
+        LogPrintf("Processed %u wallet transactions for coinbase rewards (map size: %u)\n", (unsigned)mapWallet.size(), (unsigned)labyrinthCoinbaseMap.size());
     }
 
     // Iterate all wallet transactions; memory stays bounded since we only push BCTs we own
@@ -2970,7 +2986,7 @@ std::vector<CBeeCreationTransactionInfo> CWallet::GetBCTs(bool includeDead, bool
             continue;
 
         // Get its info if it's a BCT - use optimized version with pre-built lookup
-        CBeeCreationTransactionInfo bct = GetBCTOptimized(wtx, includeDead, scanRewards, consensusParams, minHoneyConfirmations, hiveCoinbaseMap);
+        CMouseCreationTransactionInfo bct = GetBCTOptimized(wtx, includeDead, scanRewards, consensusParams, minCheeseConfirmations, labyrinthCoinbaseMap);
         if (bct.txid != "") {
             bcts.push_back(bct);
         }
@@ -2980,90 +2996,109 @@ std::vector<CBeeCreationTransactionInfo> CWallet::GetBCTs(bool includeDead, bool
     return bcts;
 }
 
-// Cascoin: Hive: Create a BCT to gestate given number of bees
-bool CWallet::CreateBeeTransaction(int beeCount, CWalletTx& wtxNew, CReserveKey& reservekeyChange, CReserveKey& reservekeyHoney, std::string honeyAddress, std::string changeAddress, bool communityContrib, std::string& strFailReason, const Consensus::Params& consensusParams) {
+// Cascoin: Labyrinth: Create a BCT to gestate given number of mice
+bool CWallet::CreateMouseTransaction(int mouseCount, CWalletTx& wtxNew, CReserveKey& reservekeyChange, CReserveKey& reservekeyCheese, std::string cheeseAddress, std::string changeAddress, bool communityContrib, std::string& strFailReason, const Consensus::Params& consensusParams) {
     CBlockIndex* pindexPrev = chainActive.Tip();
     assert(pindexPrev != nullptr);
 
-    if (!IsHiveEnabled(pindexPrev, consensusParams)) {
+    if (!IsLabyrinthEnabled(pindexPrev, consensusParams)) {
         strFailReason = "Error: The Labyrinth has not yet been activated on the network";
         return false;
     }
 	
-    // Sanity check beeCount
-    if (beeCount < 1) {
-        strFailReason = "Error: At least 1 bee must be created";
+    // Sanity check mouseCount
+    if (mouseCount < 1) {
+        strFailReason = "Error: At least 1 mouse must be created";
         return false;
     }
 	
     // Check available balance (note: can't check fee at this point because we don't know the tx size)
-    CAmount beeCost = GetBeeCost(chainActive.Height(), consensusParams);
+    CAmount mouseCost = GetMouseCost(chainActive.Height(), consensusParams);
     CAmount curBalance = GetAvailableBalance();
-    CAmount totalBeeCost = beeCost * beeCount;
-    if (totalBeeCost > curBalance) {
-        strFailReason = "Error: Insufficient balance to pay bee creation fee";
+    CAmount totalMouseCost = mouseCost * mouseCount;
+    if (totalMouseCost > curBalance) {
+        strFailReason = "Error: Insufficient balance to pay mouse creation fee";
         return false;
     }
 
     // Don't spend more than potential rewards in a single BCT
-    // Cascoin: Hive 1.1: Use correct typical spacing
-    // Cascoin: MinotaurX+Hive1.2: Get correct hive block reward
+    // Cascoin: Labyrinth 1.1: Use correct typical spacing
+    // Cascoin: MinotaurX+Labyrinth1.2: Get correct labyrinth block reward
     auto blockReward = GetBlockSubsidy(pindexPrev->nHeight, consensusParams);
     if (IsMinotaurXEnabled(pindexPrev, consensusParams))
         blockReward += blockReward >> 1;
 
     CAmount totalPotentialReward;
-    if (IsHive11Enabled(pindexPrev, consensusParams))
-        totalPotentialReward = (consensusParams.beeLifespanBlocks * blockReward) / consensusParams.hiveBlockSpacingTargetTypical_1_1;
+    if (IsLabyrinth11Enabled(pindexPrev, consensusParams))
+        totalPotentialReward = (consensusParams.mouseLifespanBlocks * blockReward) / consensusParams.labyrinthBlockSpacingTargetTypical_1_1;
     else
-        totalPotentialReward = (consensusParams.beeLifespanBlocks * blockReward) / consensusParams.hiveBlockSpacingTargetTypical;
+        totalPotentialReward = (consensusParams.mouseLifespanBlocks * blockReward) / consensusParams.labyrinthBlockSpacingTargetTypical;
 
-    if (totalPotentialReward < beeCost) {
-        strFailReason = "Error: Bee creation would cost more than possible rewards";
+    if (totalPotentialReward < mouseCost) {
+        strFailReason = "Error: Mouse creation would cost more than possible rewards";
         return false;
     }
 
-    // Create a new honey address for future coinbase rewards if needed
+    // Create a new cheese address for future coinbase rewards if needed
     CTxDestination destinationFCA;
-    if (honeyAddress.empty()) {
+    bool isQuantumCheeseAddress = false;
+    if (cheeseAddress.empty()) {
         if (!IsLocked())
             TopUpKeyPool();
 
-        CPubKey newKey;
-        if (!reservekeyHoney.GetReservedKey(newKey, true)) {
-            strFailReason = "Error: Couldn't create a new pubkey";
-            return false;
-        }
+        // Cascoin: Default to legacy ECDSA keys for auto-generated cheese addresses
+        // Quantum cheese addresses are only used when explicitly specified by the user
+        // This ensures backward compatibility with all nodes on the network
+        {
+            // Use legacy ECDSA key (original behavior)
+            CPubKey newKey;
+            if (!reservekeyCheese.GetReservedKey(newKey, true)) {
+                strFailReason = "Error: Couldn't create a new pubkey";
+                return false;
+            }
 
-        std::string strLabel = "Found Cheese";
-        OutputType output_type = OUTPUT_TYPE_LEGACY;
-        LearnRelatedScripts(newKey, output_type);
-        destinationFCA = GetDestinationForKey(newKey, output_type);
-        SetAddressBook(destinationFCA, strLabel, "receive");
+            std::string strLabel = "Found Cheese";
+            OutputType output_type = OUTPUT_TYPE_LEGACY;
+            LearnRelatedScripts(newKey, output_type);
+            destinationFCA = GetDestinationForKey(newKey, output_type);
+            SetAddressBook(destinationFCA, strLabel, "receive");
+        }
     } else {
-        // If a honey address was passed in, make sure it decodes
-        destinationFCA = DecodeDestination(honeyAddress);
+        // If a cheese address was passed in, make sure it decodes
+        destinationFCA = DecodeDestination(cheeseAddress);
         if (!IsValidDestination(destinationFCA)) {
-            strFailReason = "Error: Invalid honey address specified";
+            strFailReason = "Error: Invalid cheese address specified";
             return false;
         }
 
-        // Make sure it's legacy format (TX_PUBKEYHASH)
-        std::vector<std::vector<unsigned char>> vSolutions;
-        txnouttype whichType;
-        if (!Solver(GetScriptForDestination(destinationFCA), whichType, vSolutions)) {
-            strFailReason = "Error: Couldn't solve scriptPubKey for honey address";
-            return false;
-        }
-        if (whichType != TX_PUBKEYHASH) {
-            strFailReason = "Error: If specifying a honey address, it must be legacy format (TX_PUBKEYHASH)";
-            return false;
+        // Check if it's a quantum address
+        // Requirements: 4.3 (maintain legacy agent validation for existing agents)
+        const WitnessV2Quantum* quantumDest = boost::get<WitnessV2Quantum>(&destinationFCA);
+        if (quantumDest) {
+            isQuantumCheeseAddress = true;
+            // Quantum addresses are valid post-activation
+            if (chainActive.Height() < consensusParams.quantumActivationHeight) {
+                strFailReason = "Error: Quantum addresses are not yet active on the network";
+                return false;
+            }
+        } else {
+            // Check if it's legacy format (TX_PUBKEYHASH)
+            std::vector<std::vector<unsigned char>> vSolutions;
+            txnouttype whichType;
+            if (!Solver(GetScriptForDestination(destinationFCA), whichType, vSolutions)) {
+                strFailReason = "Error: Couldn't solve scriptPubKey for cheese address";
+                return false;
+            }
+            if (whichType != TX_PUBKEYHASH) {
+                strFailReason = "Error: If specifying a cheese address, it must be legacy format (TX_PUBKEYHASH) or quantum format";
+                return false;
+            }
         }
 
-        // Make sure it's a wallet address (otherwise bees won't be able to mint)
+        // Make sure it's a wallet address (otherwise mice won't be able to mint)
         isminetype isMine = ::IsMine((const CKeyStore&)*this, (const CTxDestination&)destinationFCA, SIGVERSION_BASE);
         if (isMine != ISMINE_SPENDABLE) {
-            strFailReason = "Error: Wallet doesn't contain the private key for the honey address specified";
+            strFailReason = "Error: Wallet doesn't contain the private key for the cheese address specified";
             return false;
         }
     }
@@ -3085,28 +3120,28 @@ bool CWallet::CreateBeeTransaction(int beeCount, CWalletTx& wtxNew, CReserveKey&
         }
 	}
 
-    // Create the unspendable bee creation fee output (vout[0])
+    // Create the unspendable mouse creation fee output (vout[0])
     std::vector<CRecipient> vecSend;
-    CTxDestination destinationBCF = DecodeDestination(consensusParams.beeCreationAddress);
+    CTxDestination destinationBCF = DecodeDestination(consensusParams.mouseCreationAddress);
     CScript scriptPubKeyBCF = GetScriptForDestination(destinationBCF);
     CScript scriptPubKeyFCA = GetScriptForDestination(destinationFCA);
-    scriptPubKeyBCF << OP_RETURN << OP_BEE;
+    scriptPubKeyBCF << OP_RETURN << OP_MOUSE;
     scriptPubKeyBCF += scriptPubKeyFCA;
-    CAmount beeCreationValue = totalBeeCost;
-    CAmount donationValue = (CAmount)(totalBeeCost / consensusParams.communityContribFactor);
+    CAmount mouseCreationValue = totalMouseCost;
+    CAmount donationValue = (CAmount)(totalMouseCost / consensusParams.communityContribFactor);
     
-    // Cascoin: MinotaurX+Hive1.2
+    // Cascoin: MinotaurX+Labyrinth1.2
     if (IsMinotaurXEnabled(pindexPrev, consensusParams))
         donationValue += donationValue >> 1;
 
     if(communityContrib)
-        beeCreationValue -= donationValue;
-    CRecipient recipientBCF = {scriptPubKeyBCF, beeCreationValue, false};
+        mouseCreationValue -= donationValue;
+    CRecipient recipientBCF = {scriptPubKeyBCF, mouseCreationValue, false};
     vecSend.push_back(recipientBCF);
 
     // Add optional community fund output (vout[1] if present)
     if (communityContrib) {
-        CTxDestination destinationCF = DecodeDestination(consensusParams.hiveCommunityAddress);
+        CTxDestination destinationCF = DecodeDestination(consensusParams.labyrinthCommunityAddress);
         CScript scriptPubKeyCF = GetScriptForDestination(destinationCF);
         CRecipient recipientCF = {scriptPubKeyCF, donationValue, false};
         vecSend.push_back(recipientCF);
@@ -3120,8 +3155,8 @@ bool CWallet::CreateBeeTransaction(int beeCount, CWalletTx& wtxNew, CReserveKey&
 	if (!changeAddress.empty()) 
 		coinControl.destChange = destinationChange;
     if (!CreateTransaction(vecSend, wtxNew, reservekeyChange, feeRequired, changePos, strError, coinControl, true)) {
-        if (totalBeeCost + feeRequired > curBalance)   // Now we know fee requirement, check balance fail again
-            strFailReason = "Error: Insufficient balance to cover bee creation fee and transaction fee";
+        if (totalMouseCost + feeRequired > curBalance)   // Now we know fee requirement, check balance fail again
+            strFailReason = "Error: Insufficient balance to cover mouse creation fee and transaction fee";
         else
             strFailReason = "Error: Couldn't create BCT: " + strError;
         return false;
@@ -3863,6 +3898,17 @@ bool CWallet::NewKeyPool()
             walletdb.ErasePool(nIndex);
         }
         setExternalKeyPool.clear();
+        
+        // Cascoin: Quantum: Clear quantum key pools as well
+        for (int64_t nIndex : setQuantumInternalKeyPool) {
+            walletdb.ErasePool(nIndex);
+        }
+        setQuantumInternalKeyPool.clear();
+
+        for (int64_t nIndex : setQuantumExternalKeyPool) {
+            walletdb.ErasePool(nIndex);
+        }
+        setQuantumExternalKeyPool.clear();
 
         m_pool_key_to_index.clear();
 
@@ -3883,11 +3929,39 @@ size_t CWallet::KeypoolCountExternalKeys()
 void CWallet::LoadKeyPool(int64_t nIndex, const CKeyPool &keypool)
 {
     AssertLockHeld(cs_wallet);
-    if (keypool.fInternal) {
-        setInternalKeyPool.insert(nIndex);
-    } else {
-        setExternalKeyPool.insert(nIndex);
+    
+    // Cascoin: Quantum: Validate quantum keypool entries
+    // Skip entries where the key doesn't exist in the wallet (stale entries from previous versions)
+    if (keypool.fQuantum) {
+        // For quantum keys, verify the key actually exists in the wallet
+        if (!HaveKey(keypool.vchPubKey.GetID())) {
+            LogPrintf("LoadKeyPool: Skipping stale quantum keypool entry %d - key not in wallet\n", nIndex);
+            return;
+        }
+        // Also verify the pubkey is actually a quantum key
+        if (!keypool.vchPubKey.IsQuantum()) {
+            LogPrintf("LoadKeyPool: Skipping invalid quantum keypool entry %d - pubkey is not quantum type\n", nIndex);
+            return;
+        }
     }
+    
+    // Cascoin: Quantum: Route to appropriate key pool based on quantum flag
+    if (keypool.fQuantum) {
+        // Quantum key pool
+        if (keypool.fInternal) {
+            setQuantumInternalKeyPool.insert(nIndex);
+        } else {
+            setQuantumExternalKeyPool.insert(nIndex);
+        }
+    } else {
+        // ECDSA key pool
+        if (keypool.fInternal) {
+            setInternalKeyPool.insert(nIndex);
+        } else {
+            setExternalKeyPool.insert(nIndex);
+        }
+    }
+    
     m_max_keypool_index = std::max(m_max_keypool_index, nIndex);
     m_pool_key_to_index[keypool.vchPubKey.GetID()] = nIndex;
 
@@ -3954,6 +4028,89 @@ bool CWallet::TopUpKeyPool(unsigned int kpSize)
     return true;
 }
 
+// Cascoin: Quantum: Top up the quantum key pool with FALCON-512 keys
+// Requirements: 10.6 (implement TopUpQuantumKeyPool)
+bool CWallet::TopUpQuantumKeyPool(unsigned int kpSize)
+{
+    {
+        LOCK(cs_wallet);
+
+        if (IsLocked())
+            return false;
+
+        // Top up quantum key pool
+        unsigned int nTargetSize;
+        if (kpSize > 0)
+            nTargetSize = kpSize;
+        else
+            nTargetSize = std::max(gArgs.GetArg("-keypool", DEFAULT_KEYPOOL_SIZE), (int64_t) 0);
+
+        // Count amount of available quantum keys (internal, external)
+        int64_t missingExternal = std::max(std::max((int64_t) nTargetSize, (int64_t) 1) - (int64_t)setQuantumExternalKeyPool.size(), (int64_t) 0);
+        int64_t missingInternal = std::max(std::max((int64_t) nTargetSize, (int64_t) 1) - (int64_t)setQuantumInternalKeyPool.size(), (int64_t) 0);
+
+        if (!IsHDEnabled() || !CanSupportFeature(FEATURE_HD_SPLIT))
+        {
+            // don't create extra internal keys
+            missingInternal = 0;
+        }
+        
+        bool internal = false;
+        CWalletDB walletdb(*dbw);
+        for (int64_t i = missingInternal + missingExternal; i--;)
+        {
+            if (i < missingInternal) {
+                internal = true;
+            }
+
+            assert(m_max_keypool_index < std::numeric_limits<int64_t>::max());
+            int64_t index = ++m_max_keypool_index;
+
+            // Generate a new quantum key
+            CKey quantumKey;
+            quantumKey.MakeNewQuantumKey();
+            if (!quantumKey.IsValid()) {
+                LogPrintf("TopUpQuantumKeyPool: Failed to generate quantum key\n");
+                continue;
+            }
+            
+            CPubKey pubkey = quantumKey.GetPubKey();
+            LogPrintf("TopUpQuantumKeyPool: Generated quantum key, pubkey IsQuantum=%d, GetQuantumID=%s\n",
+                     pubkey.IsQuantum(), pubkey.GetQuantumID().GetHex());
+            
+            // Add the key to the wallet
+            if (!AddKeyPubKey(quantumKey, pubkey)) {
+                LogPrintf("TopUpQuantumKeyPool: Failed to add quantum key to wallet\n");
+                continue;
+            }
+            
+            // Write to the key pool with quantum flag
+            CKeyPool keypool(pubkey, internal, true /* quantum */);
+            LogPrintf("TopUpQuantumKeyPool: Writing keypool entry %d, pubkey IsQuantum=%d, GetQuantumID=%s\n",
+                     index, keypool.vchPubKey.IsQuantum(), 
+                     keypool.vchPubKey.IsQuantum() ? keypool.vchPubKey.GetQuantumID().GetHex() : "N/A");
+            
+            if (!walletdb.WritePool(index, keypool)) {
+                throw std::runtime_error(std::string(__func__) + ": writing generated quantum key failed");
+            }
+
+            if (internal) {
+                setQuantumInternalKeyPool.insert(index);
+            } else {
+                setQuantumExternalKeyPool.insert(index);
+            }
+            m_pool_key_to_index[pubkey.GetID()] = index;
+        }
+        if (missingInternal + missingExternal > 0) {
+            LogPrintf("quantum keypool added %d keys (%d internal), size=%u (%u internal)\n", 
+                      missingInternal + missingExternal, missingInternal, 
+                      setQuantumInternalKeyPool.size() + setQuantumExternalKeyPool.size(), 
+                      setQuantumInternalKeyPool.size());
+        }
+    }
+    return true;
+}
+
 void CWallet::ReserveKeyFromKeyPool(int64_t& nIndex, CKeyPool& keypool, bool fRequestedInternal)
 {
     nIndex = -1;
@@ -4013,6 +4170,162 @@ void CWallet::ReturnKey(int64_t nIndex, bool fInternal, const CPubKey& pubkey)
         m_pool_key_to_index[pubkey.GetID()] = nIndex;
     }
     LogPrintf("keypool return %d\n", nIndex);
+}
+
+// Cascoin: Quantum: Reserve a key from the quantum key pool
+// Requirements: 10.6 (separate key pools for quantum keys)
+void CWallet::ReserveKeyFromQuantumKeyPool(int64_t& nIndex, CKeyPool& keypool, bool fRequestedInternal)
+{
+    nIndex = -1;
+    keypool.vchPubKey = CPubKey();
+    {
+        LOCK(cs_wallet);
+
+        if (!IsLocked())
+            TopUpQuantumKeyPool();
+
+        bool fReturningInternal = IsHDEnabled() && CanSupportFeature(FEATURE_HD_SPLIT) && fRequestedInternal;
+        std::set<int64_t>& setKeyPool = fReturningInternal ? setQuantumInternalKeyPool : setQuantumExternalKeyPool;
+
+        CWalletDB walletdb(*dbw);
+
+        // Loop through keypool entries until we find a valid one
+        while (!setKeyPool.empty()) {
+            auto it = setKeyPool.begin();
+            int64_t candidateIndex = *it;
+            setKeyPool.erase(it);
+            
+            CKeyPool candidateKeypool;
+            if (!walletdb.ReadPool(candidateIndex, candidateKeypool)) {
+                LogPrintf("ReserveKeyFromQuantumKeyPool: Failed to read keypool entry %d, skipping\n", candidateIndex);
+                walletdb.ErasePool(candidateIndex);  // Clean up invalid entry
+                continue;
+            }
+            
+            LogPrintf("ReserveKeyFromQuantumKeyPool: Read keypool entry %d, pubkey IsQuantum=%d, fQuantum=%d, GetQuantumID=%s\n",
+                     candidateIndex, candidateKeypool.vchPubKey.IsQuantum(), candidateKeypool.fQuantum,
+                     candidateKeypool.vchPubKey.IsQuantum() ? candidateKeypool.vchPubKey.GetQuantumID().GetHex() : "N/A");
+            
+            // Validate the keypool entry
+            if (!candidateKeypool.fQuantum) {
+                LogPrintf("ReserveKeyFromQuantumKeyPool: Entry %d is not marked as quantum, skipping\n", candidateIndex);
+                walletdb.ErasePool(candidateIndex);  // Clean up invalid entry
+                continue;
+            }
+            
+            if (!candidateKeypool.vchPubKey.IsQuantum()) {
+                LogPrintf("ReserveKeyFromQuantumKeyPool: Entry %d pubkey is not quantum type, skipping\n", candidateIndex);
+                walletdb.ErasePool(candidateIndex);  // Clean up invalid entry
+                continue;
+            }
+            
+            if (!HaveKey(candidateKeypool.vchPubKey.GetID())) {
+                LogPrintf("ReserveKeyFromQuantumKeyPool: Entry %d key not in wallet (stale entry), skipping\n", candidateIndex);
+                walletdb.ErasePool(candidateIndex);  // Clean up stale entry
+                continue;
+            }
+            
+            // Additional validation: verify the pubkey in the keypool matches the one in the wallet
+            // This catches cases where the keypool entry was corrupted or the key was replaced
+            CKey walletKey;
+            if (GetKey(candidateKeypool.vchPubKey.GetID(), walletKey)) {
+                CPubKey walletPubKey = walletKey.GetPubKey();
+                if (walletPubKey != candidateKeypool.vchPubKey) {
+                    LogPrintf("ReserveKeyFromQuantumKeyPool: Entry %d pubkey mismatch - keypool has %s but wallet has %s, skipping\n", 
+                             candidateIndex, 
+                             candidateKeypool.vchPubKey.GetQuantumID().GetHex(),
+                             walletPubKey.IsQuantum() ? walletPubKey.GetQuantumID().GetHex() : "non-quantum");
+                    walletdb.ErasePool(candidateIndex);  // Clean up mismatched entry
+                    continue;
+                }
+            } else {
+                LogPrintf("ReserveKeyFromQuantumKeyPool: Entry %d - could not retrieve key from wallet, skipping\n", candidateIndex);
+                walletdb.ErasePool(candidateIndex);
+                continue;
+            }
+            
+            if (candidateKeypool.fInternal != fReturningInternal) {
+                LogPrintf("ReserveKeyFromQuantumKeyPool: Entry %d internal flag mismatch, skipping\n", candidateIndex);
+                // Don't erase - just wrong pool, put it back in the correct pool
+                if (candidateKeypool.fInternal) {
+                    setQuantumInternalKeyPool.insert(candidateIndex);
+                } else {
+                    setQuantumExternalKeyPool.insert(candidateIndex);
+                }
+                continue;
+            }
+
+            // Found a valid entry
+            assert(candidateKeypool.vchPubKey.IsValid());
+            m_pool_key_to_index.erase(candidateKeypool.vchPubKey.GetID());
+            
+            nIndex = candidateIndex;
+            keypool = candidateKeypool;
+            LogPrintf("quantum keypool reserve %d\n", nIndex);
+            return;
+        }
+        
+        // No valid entries found
+        LogPrintf("ReserveKeyFromQuantumKeyPool: No valid quantum keys in pool\n");
+    }
+}
+
+// Cascoin: Quantum: Return a quantum key to the quantum key pool
+// Requirements: 10.6 (separate key pools for quantum keys)
+void CWallet::ReturnQuantumKey(int64_t nIndex, bool fInternal, const CPubKey& pubkey)
+{
+    // Return to quantum key pool
+    {
+        LOCK(cs_wallet);
+        if (fInternal) {
+            setQuantumInternalKeyPool.insert(nIndex);
+        } else {
+            setQuantumExternalKeyPool.insert(nIndex);
+        }
+        m_pool_key_to_index[pubkey.GetID()] = nIndex;
+    }
+    LogPrintf("quantum keypool return %d\n", nIndex);
+}
+
+// Cascoin: Quantum: Get a quantum key from the quantum key pool
+// Requirements: 10.6 (separate key pools for quantum keys)
+bool CWallet::GetQuantumKeyFromPool(CPubKey& result, bool internal)
+{
+    CKeyPool keypool;
+    {
+        LOCK(cs_wallet);
+        int64_t nIndex = 0;
+        ReserveKeyFromQuantumKeyPool(nIndex, keypool, internal);
+        if (nIndex == -1)
+        {
+            if (IsLocked()) return false;
+            
+            // Generate a new quantum key on the fly
+            CKey quantumKey;
+            quantumKey.MakeNewQuantumKey();
+            if (!quantumKey.IsValid()) {
+                LogPrintf("GetQuantumKeyFromPool: Failed to generate quantum key\n");
+                return false;
+            }
+            
+            result = quantumKey.GetPubKey();
+            LogPrintf("GetQuantumKeyFromPool: Generated new quantum key, pubkey IsQuantum=%d, GetQuantumID=%s\n",
+                     result.IsQuantum(), result.GetQuantumID().GetHex());
+            
+            // Add the key to the wallet
+            if (!AddKeyPubKey(quantumKey, result)) {
+                LogPrintf("GetQuantumKeyFromPool: Failed to add quantum key to wallet\n");
+                return false;
+            }
+            
+            return true;
+        }
+        KeepKey(nIndex);
+        result = keypool.vchPubKey;
+        LogPrintf("GetQuantumKeyFromPool: Got key from pool, pubkey IsQuantum=%d, keypool.fQuantum=%d, GetQuantumID=%s\n",
+                 result.IsQuantum(), keypool.fQuantum, result.IsQuantum() ? result.GetQuantumID().GetHex() : "N/A");
+    }
+    return true;
 }
 
 bool CWallet::GetKeyFromPool(CPubKey& result, bool internal)
@@ -4707,6 +5020,7 @@ CKeyPool::CKeyPool()
 {
     nTime = GetTime();
     fInternal = false;
+    fQuantum = false;  // Cascoin: Quantum: Default to ECDSA key
 }
 
 CKeyPool::CKeyPool(const CPubKey& vchPubKeyIn, bool internalIn)
@@ -4714,6 +5028,16 @@ CKeyPool::CKeyPool(const CPubKey& vchPubKeyIn, bool internalIn)
     nTime = GetTime();
     vchPubKey = vchPubKeyIn;
     fInternal = internalIn;
+    fQuantum = vchPubKeyIn.IsQuantum();  // Cascoin: Quantum: Auto-detect from pubkey
+}
+
+// Cascoin: Quantum: Constructor with explicit quantum flag
+CKeyPool::CKeyPool(const CPubKey& vchPubKeyIn, bool internalIn, bool quantumIn)
+{
+    nTime = GetTime();
+    vchPubKey = vchPubKeyIn;
+    fInternal = internalIn;
+    fQuantum = quantumIn;
 }
 
 CWalletKey::CWalletKey(int64_t nExpires)
@@ -4879,3 +5203,217 @@ CTxDestination CWallet::AddAndGetDestinationForScript(const CScript& script, Out
     }
 }
 
+
+/**
+ * Create a transaction for deploying a smart contract (CVM or EVM)
+ * This creates a soft-fork compatible OP_RETURN transaction
+ */
+// Cascoin: CVM/EVM contract transactions must clear a gas-based minimum fee
+// enforced by consensus in AcceptToMemoryPool ("cvm fee not met"). That floor
+// is derived from the transaction's gas limit (via CVM::FeeCalculator) and is
+// independent of transaction size, so the wallet's standard per-byte fee can
+// fall below it — in which case the transaction is accepted into the wallet but
+// silently rejected by the mempool and never relayed or mined. This helper
+// recomputes the CVM effective fee with the same (uninitialized) FeeCalculator
+// that validation uses and, if the freshly built transaction underpays, rebuilds
+// it with an explicit fee rate high enough to clear the floor.
+static bool EnsureCVMMinimumFee(CWallet* wallet, const std::vector<CRecipient>& vecSend,
+                                CWalletTx& wtxNew, CReserveKey& reservekey, CAmount& nFeeRet,
+                                std::string& strFailReason, const CCoinControl& controlRef)
+{
+    if (!wtxNew.tx) {
+        return true;
+    }
+
+    CVM::FeeCalculator feeCalc;  // mirror validation's uninitialized calculator
+    CVM::FeeCalculationResult cvmFee = feeCalc.CalculateFee(*wtxNew.tx, chainActive.Height());
+    if (!cvmFee.IsValid() || cvmFee.isFreeGas || nFeeRet >= cvmFee.effectiveFee) {
+        return true;  // already meets (or is exempt from) the CVM fee floor
+    }
+
+    unsigned int nBytes = GetVirtualTransactionSize(*wtxNew.tx);
+    if (nBytes == 0) {
+        nBytes = 1;
+    }
+    // Pay the CVM floor plus a margin (10%, at least 1000 sat) to absorb any
+    // size/rounding drift when the transaction is rebuilt at the higher rate.
+    CAmount targetFee = cvmFee.effectiveFee + std::max<CAmount>(cvmFee.effectiveFee / 10, 1000);
+
+    CCoinControl feeControl = controlRef;
+    feeControl.fOverrideFeeRate = true;
+    feeControl.m_feerate = CFeeRate(targetFee, nBytes);
+
+    CWalletTx rebuiltTx;
+    CAmount rebuiltFee = 0;
+    int changePos = -1;
+    std::string rebuildError;
+    if (!wallet->CreateTransaction(vecSend, rebuiltTx, reservekey, rebuiltFee, changePos,
+                                   rebuildError, feeControl, true)) {
+        strFailReason = "Failed to fund CVM minimum fee: " + rebuildError;
+        return false;
+    }
+
+    wtxNew = rebuiltTx;
+    nFeeRet = rebuiltFee;
+    LogPrintf("CVM: Adjusted fee to meet gas-based minimum (effective=%d, paid=%d)\n",
+              cvmFee.effectiveFee, nFeeRet);
+    return true;
+}
+
+bool CWallet::CreateContractDeploymentTransaction(const std::vector<uint8_t>& bytecode, uint64_t gasLimit,
+                                                  const std::vector<uint8_t>& initData, CWalletTx& wtxNew,
+                                                  CReserveKey& reservekey, CAmount& nFeeRet, std::string& strFailReason,
+                                                  const CCoinControl* coin_control)
+{
+    // Validate bytecode
+    if (bytecode.empty()) {
+        strFailReason = "Contract bytecode cannot be empty";
+        return false;
+    }
+    
+    if (bytecode.size() > CVM::MAX_CONTRACT_SIZE) {
+        strFailReason = strprintf("Contract bytecode exceeds maximum size (%d bytes)", CVM::MAX_CONTRACT_SIZE);
+        return false;
+    }
+    
+    // Validate gas limit
+    if (gasLimit == 0) {
+        strFailReason = "Gas limit must be greater than zero";
+        return false;
+    }
+    
+    if (gasLimit > CVM::MAX_GAS_PER_TX) {
+        strFailReason = strprintf("Gas limit exceeds maximum (%d)", CVM::MAX_GAS_PER_TX);
+        return false;
+    }
+    
+    // Validate bytecode format
+    std::string error;
+    if (!CVM::ValidateContractCode(bytecode, error)) {
+        strFailReason = "Invalid contract bytecode: " + error;
+        return false;
+    }
+    
+    // Create deployment data structure
+    CVM::CVMDeployData deployData;
+    deployData.bytecode = bytecode;
+    deployData.gasLimit = gasLimit;
+    deployData.constructorData = initData;
+    deployData.format = CVM::BytecodeFormat::UNKNOWN;  // Will be auto-detected
+    deployData.codeHash = Hash(bytecode.begin(), bytecode.end());
+    
+    // Build OP_RETURN output with deployment data (Soft Fork compatible!)
+    std::vector<uint8_t> deployBytes = deployData.Serialize();
+    CScript cvmScript = CVM::BuildCVMOpReturn(CVM::CVMOpType::CONTRACT_DEPLOY, deployBytes);
+    
+    // Create recipient for OP_RETURN output (zero value)
+    std::vector<CRecipient> vecSend;
+    CRecipient recipient = {cvmScript, 0, false};
+    vecSend.push_back(recipient);
+    
+    // Create the transaction using standard CreateTransaction
+    // This handles coin selection, fee calculation, change output, and signing
+    int nChangePosInOut = -1;
+    CCoinControl defaultControl;
+    const CCoinControl& controlRef = coin_control ? *coin_control : defaultControl;
+    bool result = CreateTransaction(vecSend, wtxNew, reservekey, nFeeRet, nChangePosInOut, strFailReason, controlRef, true);
+    
+    if (!result) {
+        return false;
+    }
+    
+    // Ensure the transaction clears the gas-based CVM minimum fee; otherwise the
+    // mempool rejects it with "cvm fee not met" and it never confirms.
+    if (!EnsureCVMMinimumFee(this, vecSend, wtxNew, reservekey, nFeeRet, strFailReason, controlRef)) {
+        return false;
+    }
+    
+    LogPrintf("CVM: Created contract deployment transaction, bytecode size: %d, gas limit: %d, fee: %s\n",
+              bytecode.size(), gasLimit, FormatMoney(nFeeRet));
+    
+    return true;
+}
+
+/**
+ * Create a transaction for calling a smart contract function
+ * This creates a soft-fork compatible OP_RETURN transaction
+ */
+bool CWallet::CreateContractCallTransaction(const uint160& contractAddress, const std::vector<uint8_t>& callData,
+                                            uint64_t gasLimit, CAmount value, CWalletTx& wtxNew,
+                                            CReserveKey& reservekey, CAmount& nFeeRet, std::string& strFailReason,
+                                            const CCoinControl* coin_control)
+{
+    // Validate contract address
+    if (contractAddress.IsNull()) {
+        strFailReason = "Contract address cannot be null";
+        return false;
+    }
+    
+    // Validate gas limit
+    if (gasLimit == 0) {
+        strFailReason = "Gas limit must be greater than zero";
+        return false;
+    }
+    
+    if (gasLimit > CVM::MAX_GAS_PER_TX) {
+        strFailReason = strprintf("Gas limit exceeds maximum (%d)", CVM::MAX_GAS_PER_TX);
+        return false;
+    }
+    
+    // Validate value
+    if (value < 0) {
+        strFailReason = "Value cannot be negative";
+        return false;
+    }
+    
+    // Create call data structure
+    CVM::CVMCallData callDataStruct;
+    callDataStruct.contractAddress = contractAddress;
+    callDataStruct.callData = callData;
+    callDataStruct.gasLimit = gasLimit;
+    callDataStruct.format = CVM::BytecodeFormat::UNKNOWN;  // Will be auto-detected
+    
+    // Build OP_RETURN output with call data (Soft Fork compatible!)
+    std::vector<uint8_t> callBytes = callDataStruct.Serialize();
+    CScript cvmScript = CVM::BuildCVMOpReturn(CVM::CVMOpType::CONTRACT_CALL, callBytes);
+    
+    // Create recipients
+    std::vector<CRecipient> vecSend;
+    
+    // OP_RETURN output (zero value)
+    CRecipient opReturnRecipient = {cvmScript, 0, false};
+    vecSend.push_back(opReturnRecipient);
+    
+    // If sending value to contract, add a second output
+    // Note: In the actual implementation, this value would be locked and
+    // transferred to the contract during execution
+    if (value > 0) {
+        // Create a script that locks the value for the contract
+        // For now, we'll use a simple P2PKH to a derived address
+        // In production, this should be a special script type
+        CScript valueScript = CScript() << OP_RETURN << ToByteVector(contractAddress);
+        CRecipient valueRecipient = {valueScript, value, false};
+        vecSend.push_back(valueRecipient);
+    }
+    
+    // Create the transaction using standard CreateTransaction
+    int nChangePosInOut = -1;
+    CCoinControl defaultControl;
+    const CCoinControl& controlRef = coin_control ? *coin_control : defaultControl;
+    bool result = CreateTransaction(vecSend, wtxNew, reservekey, nFeeRet, nChangePosInOut, strFailReason, controlRef, true);
+    
+    if (!result) {
+        return false;
+    }
+    
+    // Ensure the transaction clears the gas-based CVM minimum fee; otherwise the
+    // mempool rejects it with "cvm fee not met" and it never confirms.
+    if (!EnsureCVMMinimumFee(this, vecSend, wtxNew, reservekey, nFeeRet, strFailReason, controlRef)) {
+        return false;
+    }
+    
+    LogPrintf("CVM: Created contract call transaction, contract: %s, gas limit: %d, value: %s, fee: %s\n",
+              contractAddress.ToString(), gasLimit, FormatMoney(value), FormatMoney(nFeeRet));
+    
+    return true;
+}

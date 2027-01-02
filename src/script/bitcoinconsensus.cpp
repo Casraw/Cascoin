@@ -80,6 +80,13 @@ static int verify_script(const unsigned char *scriptPubKey, unsigned int scriptP
                                     const unsigned char *txTo        , unsigned int txToLen,
                                     unsigned int nIn, unsigned int flags, bitcoinconsensus_error* err)
 {
+    // Cascoin: refuse post-quantum verification explicitly rather than returning
+    // a verdict this library cannot stand behind. The 0x52 reference witness form
+    // needs the node's FALCON pubkey registry, which is not available here, so a
+    // result computed without it can disagree with the node.
+    if (flags & bitcoinconsensus_SCRIPT_FLAGS_VERIFY_QUANTUM) {
+        return set_error(err, bitcoinconsensus_ERR_UNSUPPORTED_QUANTUM);
+    }
     if (!verify_flags(flags)) {
         return bitcoinconsensus_ERR_INVALID_FLAGS;
     }

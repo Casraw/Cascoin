@@ -475,7 +475,7 @@ border-radius: 8px;
              </widget>
             </item>
             <item>
-             <widget class="QPushButton" name="beeButton">
+             <widget class="QPushButton" name="mouseButton">
               <property name="enabled">
                <bool>true</bool>
               </property>
@@ -493,7 +493,7 @@ border-radius: 8px;
               </property>
               <property name="icon">
                <iconset resource="../bitcoin.qrc">
-                <normaloff>:/icons/bee</normaloff>:/icons/bee</iconset>
+                <normaloff>:/icons/mouse</normaloff>:/icons/mouse</iconset>
               </property>
               <property name="iconSize">
                <size>
@@ -680,6 +680,45 @@ QPushButton:pressed {
          <property name="icon">
           <iconset resource="../bitcoin.qrc">
            <normaloff>:/icons/lock_closed</normaloff>:/icons/lock_closed</iconset>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="cvmDashboardButton">
+         <property name="minimumSize">
+          <size>
+           <width>100</width>
+           <height>0</height>
+          </size>
+         </property>
+         <property name="font">
+          <font>
+           <bold>true</bold>
+          </font>
+         </property>
+         <property name="toolTip">
+          <string>Open the CVM Dashboard to view trust network, reputation scores, and Web-of-Trust statistics</string>
+         </property>
+         <property name="styleSheet">
+          <string notr="true">
+QPushButton { 
+  background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0, stop: 0 #2563eb, stop: 1 #1d4ed8);
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 24px;
+  font-weight: bold;
+}
+QPushButton:hover { 
+  background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0, stop: 0 #1d4ed8, stop: 1 #1e40af);
+}
+QPushButton:pressed { 
+  background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0, stop: 0 #1e40af, stop: 1 #1e3a8a);
+}
+          </string>
+         </property>
+         <property name="text">
+          <string>🔗 Open CVM Dashboard</string>
          </property>
         </widget>
        </item>

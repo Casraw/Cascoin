@@ -3,7 +3,7 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
-#include <primitives/block.h>       // Cascoin: MinotaurX+Hive1.2: for POW_TYPE
+#include <primitives/block.h>       // Cascoin: MinotaurX+Labyrinth1.2: for POW_TYPE
 #include <rpc/blockchain.h>
 
 #include <amount.h>
@@ -26,6 +26,7 @@
 #include <utilstrencodings.h>
 #include <hash.h>
 #include <validationinterface.h>
+#include <versionbits.h>
 #include <warnings.h>
 
 #include <stdint.h>
@@ -52,9 +53,9 @@ extern void TxToJSON(const CTransaction& tx, const uint256 hashBlock, UniValue& 
 /* Calculate the difficulty for a given block index,
  * or the block index of the given chain.
  */
-// Cascoin: Hive: Optional getHiveDifficulty param
-// Cascoin: MinotaurX+Hive1.2: Add powType param
-double GetDifficulty(const CChain& chain, const CBlockIndex* blockindex, bool getHiveDifficulty = false, POW_TYPE powType = POW_TYPE_SHA256)
+// Cascoin: Labyrinth: Optional getLabyrinthDifficulty param
+// Cascoin: MinotaurX+Labyrinth1.2: Add powType param
+double GetDifficulty(const CChain& chain, const CBlockIndex* blockindex, bool getLabyrinthDifficulty = false, POW_TYPE powType = POW_TYPE_SHA256)
 {
     if (blockindex == nullptr)
     {
@@ -66,21 +67,21 @@ double GetDifficulty(const CChain& chain, const CBlockIndex* blockindex, bool ge
 
     const Consensus::Params& consensusParams = Params().GetConsensus();
 
-    // Cascoin: Hive: If tip is PoW and we want hivemined, step back until we find a Hive block
-    // Cascoin: Hive 1.1: Allow there to be multiple hive blocks in the way
-    if (getHiveDifficulty) {
-        while (!blockindex->GetBlockHeader().IsHiveMined(consensusParams)) {
-            if (!blockindex->pprev || blockindex->nHeight < consensusParams.minHiveCheckBlock) {   // Ran out of blocks without finding a Hive block? Return min target
-                LogPrint(BCLog::HIVE, "GetDifficulty: No hivemined blocks found in history\n");
+    // Cascoin: Labyrinth: If tip is PoW and we want labyrinthmined, step back until we find a Labyrinth block
+    // Cascoin: Labyrinth 1.1: Allow there to be multiple labyrinth blocks in the way
+    if (getLabyrinthDifficulty) {
+        while (!blockindex->GetBlockHeader().IsLabyrinthMined(consensusParams)) {
+            if (!blockindex->pprev || blockindex->nHeight < consensusParams.minLabyrinthCheckBlock) {   // Ran out of blocks without finding a Labyrinth block? Return min target
+                LogPrint(BCLog::LABYRINTH, "GetDifficulty: No labyrinthmined blocks found in history\n");
                 return 1.0;
             }
 
             blockindex = blockindex->pprev;
         }
     } else {
-        // Cascoin: MinotaurX+Hive1.2: Skip over incorrect powTypes
+        // Cascoin: MinotaurX+Labyrinth1.2: Skip over incorrect powTypes
         if (IsMinotaurXEnabled(blockindex, consensusParams)) {
-            while (blockindex->GetBlockHeader().IsHiveMined(consensusParams) || blockindex->GetBlockHeader().GetPoWType() != powType) {
+            while (blockindex->GetBlockHeader().IsLabyrinthMined(consensusParams) || blockindex->GetBlockHeader().GetPoWType() != powType) {
                // assert (blockindex->pprev);
                 if (blockindex->pprev == nullptr) {
                     // If no previous block exists, return 0 or handle accordingly
@@ -92,7 +93,7 @@ double GetDifficulty(const CChain& chain, const CBlockIndex* blockindex, bool ge
                 }
             }
         } else {
-            while (blockindex->GetBlockHeader().IsHiveMined(consensusParams)) {
+            while (blockindex->GetBlockHeader().IsLabyrinthMined(consensusParams)) {
                 assert (blockindex->pprev);
                 blockindex = blockindex->pprev;
             }
@@ -118,11 +119,11 @@ double GetDifficulty(const CChain& chain, const CBlockIndex* blockindex, bool ge
     return dDiff;
 }
 
-// Cascoin: Hive: Pass through optional getHiveDifficulty param
-// Cascoin: MinotaurX+Hive1.2: Add additional POW_TYPE arg
-double GetDifficulty(const CBlockIndex* blockindex, bool getHiveDifficulty, POW_TYPE powType)
+// Cascoin: Labyrinth: Pass through optional getLabyrinthDifficulty param
+// Cascoin: MinotaurX+Labyrinth1.2: Add additional POW_TYPE arg
+double GetDifficulty(const CBlockIndex* blockindex, bool getLabyrinthDifficulty, POW_TYPE powType)
 {
-    return GetDifficulty(chainActive, blockindex, getHiveDifficulty, powType);
+    return GetDifficulty(chainActive, blockindex, getLabyrinthDifficulty, powType);
 }
 
 UniValue blockheaderToJSON(const CBlockIndex* blockindex)
@@ -131,15 +132,15 @@ UniValue blockheaderToJSON(const CBlockIndex* blockindex)
     UniValue result(UniValue::VOBJ);
     result.push_back(Pair("hash", blockindex->GetBlockHash().GetHex()));
     int confirmations = -1;
-    auto consensusParams = Params().GetConsensus();     // Cascoin: MinotaurX+Hive1.2
+    auto consensusParams = Params().GetConsensus();     // Cascoin: MinotaurX+Labyrinth1.2
 
     // Only report confirmations if the block is on the main chain
     if (chainActive.Contains(blockindex))
         confirmations = chainActive.Height() - blockindex->nHeight + 1;
-    bool isHive = blockindex->GetBlockHeader().IsHiveMined(consensusParams);    // Cascoin: MinotaurX+Hive1.2
-    result.push_back(Pair("type", isHive ? "hive" : "pow")); // Cascoin: Hive 1.1: Show block type in JSON
-    // Cascoin: MinotaurX+Hive1.2: Only report powtype for pow blocks
-    if (!isHive)
+    bool isLabyrinth = blockindex->GetBlockHeader().IsLabyrinthMined(consensusParams);    // Cascoin: MinotaurX+Labyrinth1.2
+    result.push_back(Pair("type", isLabyrinth ? "labyrinth" : "pow")); // Cascoin: Labyrinth 1.1: Show block type in JSON
+    // Cascoin: MinotaurX+Labyrinth1.2: Only report powtype for pow blocks
+    if (!isLabyrinth)
         result.push_back(Pair("powtype", blockindex->GetBlockHeader().GetPoWTypeName()));
     result.push_back(Pair("confirmations", confirmations));
     result.push_back(Pair("height", blockindex->nHeight));
@@ -155,7 +156,7 @@ UniValue blockheaderToJSON(const CBlockIndex* blockindex)
     // if it's an effective PoW type that uses standard nBits to difficulty conversion.
     // This avoids GetDifficulty() searching for an older "pure" SHA256 block.
     double mainDifficultyValue = 1.0; // Default if something goes wrong or type is unexpected for this calc
-    if (!isHive) {
+    if (!isLabyrinth) {
         POW_TYPE effectivePoWType = blockindex->GetBlockHeader().GetEffectivePoWTypeForHashing(consensusParams);
         // Assume SHA256 and MinotaurX use the same nBits to difficulty calculation logic.
         // Other PoW types might need different base targets if they were ever the "default".
@@ -180,14 +181,14 @@ UniValue blockheaderToJSON(const CBlockIndex* blockindex)
             mainDifficultyValue = GetDifficulty(blockindex);
         }
     } else {
-         mainDifficultyValue = GetDifficulty(blockindex, true); // For Hive blocks, get Hive difficulty for the main "difficulty" field
+         mainDifficultyValue = GetDifficulty(blockindex, true); // For Labyrinth blocks, get Labyrinth difficulty for the main "difficulty" field
     }
     result.push_back(Pair("difficulty", mainDifficultyValue));
 
-    if (!isHive && IsMinotaurXEnabled(blockindex, consensusParams)) // Only show minotaurxdifficulty if relevant
+    if (!isLabyrinth && IsMinotaurXEnabled(blockindex, consensusParams)) // Only show minotaurxdifficulty if relevant
         result.push_back(Pair("minotaurxdifficulty", GetDifficulty(blockindex, false, POW_TYPE_MINOTAURX)));
-    if (IsHiveEnabled(blockindex, consensusParams)) // Only show hivedifficulty if Hive is generally enabled up to this block
-        result.push_back(Pair("hivedifficulty", GetDifficulty(blockindex, true)));
+    if (IsLabyrinthEnabled(blockindex, consensusParams)) // Only show labyrinthdifficulty if Labyrinth is generally enabled up to this block
+        result.push_back(Pair("labyrinthdifficulty", GetDifficulty(blockindex, true)));
     result.push_back(Pair("chainwork", blockindex->nChainWork.GetHex()));
 
     if (blockindex->pprev)
@@ -204,15 +205,15 @@ UniValue blockToJSON(const CBlock& block, const CBlockIndex* blockindex, bool tx
     UniValue result(UniValue::VOBJ);
     result.push_back(Pair("hash", blockindex->GetBlockHash().GetHex()));
     int confirmations = -1;
-    auto consensusParams = Params().GetConsensus();     // Cascoin: MinotaurX+Hive1.2
+    auto consensusParams = Params().GetConsensus();     // Cascoin: MinotaurX+Labyrinth1.2
 
     // Only report confirmations if the block is on the main chain
     if (chainActive.Contains(blockindex))
         confirmations = chainActive.Height() - blockindex->nHeight + 1;
-    bool isHive = blockindex->GetBlockHeader().IsHiveMined(consensusParams);    // Cascoin: MinotaurX+Hive1.2
-    result.push_back(Pair("type", isHive ? "hive" : "pow")); // Cascoin: Hive 1.1: Show block type in JSON
-    // Cascoin: MinotaurX+Hive1.2: Only report powtype for pow blocks
-    if (!isHive)
+    bool isLabyrinth = blockindex->GetBlockHeader().IsLabyrinthMined(consensusParams);    // Cascoin: MinotaurX+Labyrinth1.2
+    result.push_back(Pair("type", isLabyrinth ? "labyrinth" : "pow")); // Cascoin: Labyrinth 1.1: Show block type in JSON
+    // Cascoin: MinotaurX+Labyrinth1.2: Only report powtype for pow blocks
+    if (!isLabyrinth)
         result.push_back(Pair("powtype", blockindex->GetBlockHeader().GetPoWTypeName()));
     result.push_back(Pair("confirmations", confirmations));
     result.push_back(Pair("strippedsize", (int)::GetSerializeSize(block, SER_NETWORK, PROTOCOL_VERSION | SERIALIZE_TRANSACTION_NO_WITNESS)));
@@ -242,7 +243,7 @@ UniValue blockToJSON(const CBlock& block, const CBlockIndex* blockindex, bool tx
 
     // Cascoin: Calculate main difficulty directly from this block's nBits
     double mainDifficultyValue = 1.0; // Default
-    if (!isHive) {
+    if (!isLabyrinth) {
         POW_TYPE effectivePoWType = blockindex->GetBlockHeader().GetEffectivePoWTypeForHashing(consensusParams);
         if (effectivePoWType == POW_TYPE_SHA256 || effectivePoWType == POW_TYPE_MINOTAURX || (blockindex->nTime <= consensusParams.powForkTime && effectivePoWType == POW_TYPE_SCRYPT)) {
             int nShift = (blockindex->nBits >> 24) & 0xff;
@@ -261,11 +262,11 @@ UniValue blockToJSON(const CBlock& block, const CBlockIndex* blockindex, bool tx
     }
     result.push_back(Pair("difficulty", mainDifficultyValue));
 
-    if (!isHive && IsMinotaurXEnabled(blockindex, consensusParams)) {
+    if (!isLabyrinth && IsMinotaurXEnabled(blockindex, consensusParams)) {
         result.push_back(Pair("minotaurxdifficulty", GetDifficulty(blockindex, false, POW_TYPE_MINOTAURX)));
     }
-    if (IsHiveEnabled(blockindex, consensusParams))
-        result.push_back(Pair("hivedifficulty", GetDifficulty(blockindex, true)));
+    if (IsLabyrinthEnabled(blockindex, consensusParams))
+        result.push_back(Pair("labyrinthdifficulty", GetDifficulty(blockindex, true)));
     result.push_back(Pair("chainwork", blockindex->nChainWork.GetHex()));
 
     if (blockindex->pprev)
@@ -457,7 +458,7 @@ UniValue syncwithvalidationinterfacequeue(const JSONRPCRequest& request)
     return NullUniValue;
 }
 
-// Cascoin: MinotaurX+Hive1.2: Allow additional powalgo arg
+// Cascoin: MinotaurX+Labyrinth1.2: Allow additional powalgo arg
 UniValue getdifficulty(const JSONRPCRequest& request)
 {
     if (request.fHelp || request.params.size() > 1)
@@ -465,7 +466,7 @@ UniValue getdifficulty(const JSONRPCRequest& request)
             "getdifficulty ( powalgo )\n"
             "\nReturns the proof-of-work difficulty as a multiple of the minimum difficulty.\n"
             "\nArguments:\n"
-            "1. \"powalgo\":\"xxxx\"     (string, optional) This can be set to \"sha256d\" or \"minotaurx\". If omitted, wallet's default is assumed (-powalgo conf option)\n"  // Cascoin: MinotaurX+Hive1.2
+            "1. \"powalgo\":\"xxxx\"     (string, optional) This can be set to \"sha256d\" or \"minotaurx\". If omitted, wallet's default is assumed (-powalgo conf option)\n"  // Cascoin: MinotaurX+Labyrinth1.2
             "\nResult:\n"
             "n.nnn       (numeric) the proof-of-work difficulty as a multiple of the minimum difficulty.\n"
             "\nExamples:\n"
@@ -496,23 +497,23 @@ UniValue getdifficulty(const JSONRPCRequest& request)
     return GetDifficulty(nullptr, false, powType);
 }
 
-// Cascoin: Hive: Get hive difficulty
-UniValue gethivedifficulty(const JSONRPCRequest& request)
+// Cascoin: Labyrinth: Get labyrinth difficulty
+UniValue getlabyrinthdifficulty(const JSONRPCRequest& request)
 {
     if (request.fHelp || request.params.size() != 0)
         throw std::runtime_error(
-            "gethivedifficulty\n"
+            "getlabyrinthdifficulty\n"
             "\nReturns The Labyrinth difficulty as a multiple of the minimum difficulty.\n"
             "\nResult:\n"
             "n.nnn       (numeric) The Labyrinth difficulty as a multiple of the minimum difficulty.\n"
             "\nExamples:\n"
-            + HelpExampleCli("gethivedifficulty", "")
-            + HelpExampleRpc("gethivedifficulty", "")
+            + HelpExampleCli("getlabyrinthdifficulty", "")
+            + HelpExampleRpc("getlabyrinthdifficulty", "")
         );
 
     CBlockIndex* pindexPrev = chainActive.Tip();
     assert(pindexPrev != nullptr);
-    if (!IsHiveEnabled(pindexPrev, Params().GetConsensus()))
+    if (!IsLabyrinthEnabled(pindexPrev, Params().GetConsensus()))
         throw std::runtime_error(
             "Error: The Labyrinth is not yet enabled on the network"
         );
@@ -833,8 +834,8 @@ UniValue getblockheader(const JSONRPCRequest& request)
             "\nResult (for verbose = true):\n"
             "{\n"
             "  \"hash\" : \"hash\",     (string) the block hash (same as provided)\n"
-            "  \"type\" : \"hive\"|\"pow\", (string) Indicates whether this block is hive or pow mined\n"   // Cascoin: Hive 1.1: Include block type            
-            "  \"powtype\" : \"sha256d\"|\"minotaurx\"|\"unrecognised\", (string) Indicates the pow mining type of the block\n"   // Cascoin: MinotaurX+Hive1.2: Include pow type
+            "  \"type\" : \"labyrinth\"|\"pow\", (string) Indicates whether this block is labyrinth or pow mined\n"   // Cascoin: Labyrinth 1.1: Include block type            
+            "  \"powtype\" : \"sha256d\"|\"minotaurx\"|\"unrecognised\", (string) Indicates the pow mining type of the block\n"   // Cascoin: MinotaurX+Labyrinth1.2: Include pow type
             "  \"confirmations\" : n,   (numeric) The number of confirmations, or -1 if the block is not on the main chain\n"
             "  \"height\" : n,          (numeric) The block height or index\n"
             "  \"version\" : n,         (numeric) The block version\n"
@@ -845,8 +846,8 @@ UniValue getblockheader(const JSONRPCRequest& request)
             "  \"nonce\" : n,           (numeric) The nonce\n"
             "  \"bits\" : \"1d00ffff\", (string) The bits\n"
             "  \"difficulty\" : x.xxx,  (numeric) The pow difficulty for sha256d\n"
-            "  \"minotaurxdifficulty\" : x.xxx,  (numeric) The pow difficulty for minotaurx (once activated)\n" // Cascoin: MinotaurX+Hive1.2
-            "  \"hivedifficulty\" : x.xxx,  (numeric) The Labyrinth difficulty\n"    // Cascoin: Hive 1.1: Include hive diff
+            "  \"minotaurxdifficulty\" : x.xxx,  (numeric) The pow difficulty for minotaurx (once activated)\n" // Cascoin: MinotaurX+Labyrinth1.2
+            "  \"labyrinthdifficulty\" : x.xxx,  (numeric) The Labyrinth difficulty\n"    // Cascoin: Labyrinth 1.1: Include labyrinth diff
             "  \"chainwork\" : \"0000...1f3\"     (string) Expected number of hashes required to produce the current chain (in hex)\n"
             "  \"previousblockhash\" : \"hash\",  (string) The hash of the previous block\n"
             "  \"nextblockhash\" : \"hash\",      (string) The hash of the next block\n"
@@ -899,8 +900,8 @@ UniValue getblock(const JSONRPCRequest& request)
             "\nResult (for verbosity = 1):\n"
             "{\n"
             "  \"hash\" : \"hash\",     (string) the block hash (same as provided)\n"
-            "  \"type\" : \"hive\"|\"pow\", (string) Indicates whether this block is hive or pow mined\n"   // Cascoin: Hive 1.1: Include block type
-            "  \"powtype\" : \"sha256d\"|\"minotaurx\"|\"unrecognised\", (string) Indicates the pow mining type of the block\n"   // Cascoin: MinotaurX+Hive1.2: Include pow type
+            "  \"type\" : \"labyrinth\"|\"pow\", (string) Indicates whether this block is labyrinth or pow mined\n"   // Cascoin: Labyrinth 1.1: Include block type
+            "  \"powtype\" : \"sha256d\"|\"minotaurx\"|\"unrecognised\", (string) Indicates the pow mining type of the block\n"   // Cascoin: MinotaurX+Labyrinth1.2: Include pow type
             "  \"confirmations\" : n,   (numeric) The number of confirmations, or -1 if the block is not on the main chain\n"
             "  \"size\" : n,            (numeric) The block size\n"
             "  \"strippedsize\" : n,    (numeric) The block size excluding witness data\n"
@@ -918,8 +919,8 @@ UniValue getblock(const JSONRPCRequest& request)
             "  \"nonce\" : n,           (numeric) The nonce\n"
             "  \"bits\" : \"1d00ffff\", (string) The bits\n"
             "  \"difficulty\" : x.xxx,          (numeric) The pow difficulty for sha256d\n"
-            "  \"minotaurxdifficulty\" : x.xxx, (numeric) The pow difficulty for minotaurx (once activated)\n" // Cascoin: MinotaurX+Hive1.2
-            "  \"hivedifficulty\" : x.xxx,      (numeric) The Labyrinth difficulty\n"    // Cascoin: Hive 1.1: Include hive diff
+            "  \"minotaurxdifficulty\" : x.xxx, (numeric) The pow difficulty for minotaurx (once activated)\n" // Cascoin: MinotaurX+Labyrinth1.2
+            "  \"labyrinthdifficulty\" : x.xxx,      (numeric) The Labyrinth difficulty\n"    // Cascoin: Labyrinth 1.1: Include labyrinth diff
             "  \"chainwork\" : \"xxxx\",  (string) Expected number of hashes required to produce the chain up to this block (in hex)\n"
             "  \"previousblockhash\" : \"hash\",  (string) The hash of the previous block\n"
             "  \"nextblockhash\" : \"hash\"       (string) The hash of the next block\n"
@@ -1332,7 +1333,7 @@ UniValue getblockchaininfo(const JSONRPCRequest& request)
             "  \"headers\": xxxxxx,            (numeric) the current number of headers we have validated\n"
             "  \"bestblockhash\": \"...\",       (string) the hash of the currently best block\n"
             "  \"difficulty\": xxxxxx,         (numeric) the current difficulty for sha256d\n"
-            "  \"minotaurxdifficulty\": xxxxx, (numeric) the current difficulty for minotaurx once activated\n"  // Cascoin: MinotaurX+Hive1.2
+            "  \"minotaurxdifficulty\": xxxxx, (numeric) the current difficulty for minotaurx once activated\n"  // Cascoin: MinotaurX+Labyrinth1.2
             "  \"mediantime\": xxxxxx,         (numeric) median time for the current best block\n"
             "  \"verificationprogress\": xxxx, (numeric) estimate of verification progress [0..1]\n"
             "  \"initialblockdownload\": xxxx, (bool) (debug information) estimate of whether this node is in Initial Block Download mode.\n"
@@ -1366,7 +1367,22 @@ UniValue getblockchaininfo(const JSONRPCRequest& request)
             "           \"possible\": xx       (boolean) returns false if there are not enough blocks left in this period to pass activation threshold \n"
             "        }\n"
             "     }\n"
-            "  }\n"
+            "  },\n"
+            "  \"cvm\": {                      (object) Cascoin Virtual Machine status\n"
+            "     \"active\": xx,              (boolean) whether CVM is currently active\n"
+            "     \"status\": \"xxxx\",          (string) \"defined\" or \"active\"\n"
+            "     \"activation_height\": xx,   (numeric) block height at which CVM activates\n"
+            "     \"max_gas_per_block\": xx,   (numeric) maximum gas allowed per block\n"
+            "     \"max_gas_per_tx\": xx,      (numeric) maximum gas allowed per transaction\n"
+            "     \"max_code_size\": xx,       (numeric) maximum contract bytecode size\n"
+            "     \"blocks_until_activation\": xx, (numeric) blocks remaining until activation (only when not active)\n"
+            "     \"activated_at_height\": xx, (numeric) height at which CVM was activated (only when active)\n"
+            "     \"evm_enhancement\": {       (object) CVM-EVM enhancement status (only when CVM is active)\n"
+            "        \"active\": xx,           (boolean) whether EVM compatibility is active\n"
+            "        \"status\": \"xxxx\",       (string) one of \"defined\", \"started\", \"locked_in\", \"active\", \"failed\"\n"
+            "        \"features\": \"xxxx\"      (string) description of enhanced features (only when active)\n"
+            "     }\n"
+            "  },\n"
             "  \"warnings\" : \"...\",           (string) any network and blockchain warnings.\n"
             "}\n"
             "\nExamples:\n"
@@ -1383,7 +1399,7 @@ UniValue getblockchaininfo(const JSONRPCRequest& request)
     obj.push_back(Pair("bestblockhash",         chainActive.Tip()->GetBlockHash().GetHex()));
     obj.push_back(Pair("difficulty",            (double)GetDifficulty()));
     if (IsMinotaurXEnabled(chainActive.Tip(), Params().GetConsensus()))
-        obj.push_back(Pair("minotaurxdifficulty", GetDifficulty(nullptr, false, POW_TYPE_MINOTAURX)));    // Cascoin: MinotaurX+Hive1.2
+        obj.push_back(Pair("minotaurxdifficulty", GetDifficulty(nullptr, false, POW_TYPE_MINOTAURX)));    // Cascoin: MinotaurX+Labyrinth1.2
     obj.push_back(Pair("mediantime",            (int64_t)chainActive.Tip()->GetMedianTimePast()));
     obj.push_back(Pair("verificationprogress",  GuessVerificationProgress(Params().TxData(), chainActive.Tip())));
     obj.push_back(Pair("initialblockdownload",  IsInitialBlockDownload()));
@@ -1419,6 +1435,51 @@ UniValue getblockchaininfo(const JSONRPCRequest& request)
     }
     obj.push_back(Pair("softforks",             softforks));
     obj.push_back(Pair("bip9_softforks", bip9_softforks));
+
+    // Cascoin: Add CVM status information
+    UniValue cvmInfo(UniValue::VOBJ);
+    int currentHeight = chainActive.Height();
+    bool cvmActive = currentHeight >= consensusParams.cvmActivationHeight;
+    
+    cvmInfo.push_back(Pair("active", cvmActive));
+    cvmInfo.push_back(Pair("activation_height", consensusParams.cvmActivationHeight));
+    cvmInfo.push_back(Pair("max_gas_per_block", (uint64_t)consensusParams.cvmMaxGasPerBlock));
+    cvmInfo.push_back(Pair("max_gas_per_tx", (uint64_t)consensusParams.cvmMaxGasPerTx));
+    cvmInfo.push_back(Pair("max_code_size", (uint64_t)consensusParams.cvmMaxCodeSize));
+    
+    if (cvmActive) {
+        cvmInfo.push_back(Pair("status", "active"));
+        cvmInfo.push_back(Pair("activated_at_height", consensusParams.cvmActivationHeight));
+        
+        // Cascoin: Add CVM-EVM enhancement status (only relevant when base CVM is active)
+        ThresholdState cvmEvmState = VersionBitsState(tip, consensusParams, Consensus::DEPLOYMENT_CVM_EVM, versionbitscache);
+        bool cvmEvmActive = (cvmEvmState == THRESHOLD_ACTIVE);
+        
+        UniValue cvmEvmInfo(UniValue::VOBJ);
+        cvmEvmInfo.push_back(Pair("active", cvmEvmActive));
+        
+        if (cvmEvmActive) {
+            cvmEvmInfo.push_back(Pair("status", "active"));
+            cvmEvmInfo.push_back(Pair("features", "EVM bytecode execution, trust-aware operations, sustainable gas system"));
+        } else {
+            std::string statusStr;
+            switch (cvmEvmState) {
+                case THRESHOLD_DEFINED:   statusStr = "defined"; break;
+                case THRESHOLD_STARTED:   statusStr = "started"; break;
+                case THRESHOLD_LOCKED_IN: statusStr = "locked_in"; break;
+                case THRESHOLD_FAILED:    statusStr = "failed"; break;
+                default:                  statusStr = "unknown"; break;
+            }
+            cvmEvmInfo.push_back(Pair("status", statusStr));
+        }
+        
+        cvmInfo.push_back(Pair("evm_enhancement", cvmEvmInfo));
+    } else {
+        cvmInfo.push_back(Pair("status", "defined"));
+        cvmInfo.push_back(Pair("blocks_until_activation", consensusParams.cvmActivationHeight - currentHeight));
+    }
+    
+    obj.push_back(Pair("cvm", cvmInfo));
 
     obj.push_back(Pair("warnings", GetWarnings("statusbar")));
     return obj;
@@ -1802,7 +1863,7 @@ static const CRPCCommand commands[] =
     { "blockchain",         "getblockheader",         &getblockheader,         {"blockhash","verbose"} },
     { "blockchain",         "getchaintips",           &getchaintips,           {} },
     { "blockchain",         "getdifficulty",          &getdifficulty,          {} },
-    { "blockchain",         "gethivedifficulty",      &gethivedifficulty,      {} },        // Cascoin: Get Hive difficulty
+    { "blockchain",         "getlabyrinthdifficulty",      &getlabyrinthdifficulty,      {} },        // Cascoin: Get Labyrinth difficulty
     { "blockchain",         "getmempoolancestors",    &getmempoolancestors,    {"txid","verbose"} },
     { "blockchain",         "getmempooldescendants",  &getmempooldescendants,  {"txid","verbose"} },
     { "blockchain",         "getmempoolentry",        &getmempoolentry,        {"txid"} },

@@ -11,7 +11,7 @@
 #include <script/script.h>
 #include <serialize.h>
 #include <uint256.h>
-#include <consensus/params.h>   // Cascoin: Hive
+#include <consensus/params.h>   // Cascoin: Labyrinth
 
 static const int SERIALIZE_TRANSACTION_NO_WITNESS = 0x40000000;
 
@@ -336,18 +336,18 @@ public:
         return (vin.size() == 1 && vin[0].prevout.IsNull());
     }
 
-    // Cascoin: Hive: Check if this transaction is a Hivemined coinbase transaction
+    // Cascoin: Labyrinth: Check if this transaction is a Labyrinthmined coinbase transaction
     // Helper for QT wallet; not used for validation
-    bool IsHiveCoinBase() const {
+    bool IsLabyrinthCoinBase() const {
         return (IsCoinBase() && vout[0].nValue == 0 
             && vout[0].scriptPubKey.size() > 1 
             && vout[0].scriptPubKey[0] == OP_RETURN
-            && vout[0].scriptPubKey[1] == OP_BEE
+            && vout[0].scriptPubKey[1] == OP_MOUSE
         );
     }
 
-    // Cascoin: Hive: Check if this transaction is a Bee Creation Transaction, and if so return the total bee fee paid via beeFeePaid and honey scriptPubKey via scriptPubKeyHoney
-    bool IsBCT(const Consensus::Params& consensusParams, CScript scriptPubKeyBCF, CAmount* beeFeePaid = nullptr, CScript* scriptPubKeyHoney = nullptr) const;
+    // Cascoin: Labyrinth: Check if this transaction is a Mouse Creation Transaction, and if so return the total mouse fee paid via mouseFeePaid and cheese scriptPubKey via scriptPubKeyCheese
+    bool IsBCT(const Consensus::Params& consensusParams, CScript scriptPubKeyBCF, CAmount* mouseFeePaid = nullptr, CScript* scriptPubKeyCheese = nullptr) const;
 
     // Cascoin: Rialto: Check if this transaction is a valid nick creation transaction, and optionally extract the nick and pubkey
     bool IsNCT(const Consensus::Params& consensusParams, CScript scriptPubKeyNCF, std::string* pubKey = nullptr, std::string* nickname = nullptr) const;
@@ -369,6 +369,33 @@ public:
         for (size_t i = 0; i < vin.size(); i++) {
             if (!vin[i].scriptWitness.IsNull()) {
                 return true;
+            }
+        }
+        return false;
+    }
+    
+    /**
+     * Check if this transaction contains quantum (FALCON-512) signatures.
+     * A transaction is considered quantum if any of its witness stacks contain
+     * signatures larger than 100 bytes (ECDSA signatures are max 72 bytes).
+     * 
+     * Requirements: 8.1 (support signatures up to 700 bytes)
+     * 
+     * @return true if the transaction contains quantum signatures
+     */
+    bool HasQuantumSignatures() const
+    {
+        // Quantum signatures are 600-700 bytes, ECDSA signatures are 64-72 bytes
+        // We use 100 bytes as the threshold to distinguish between them
+        static const size_t QUANTUM_SIGNATURE_THRESHOLD = 100;
+        
+        for (size_t i = 0; i < vin.size(); i++) {
+            if (!vin[i].scriptWitness.IsNull()) {
+                for (const auto& item : vin[i].scriptWitness.stack) {
+                    if (item.size() > QUANTUM_SIGNATURE_THRESHOLD) {
+                        return true;
+                    }
+                }
             }
         }
         return false;
@@ -417,6 +444,33 @@ struct CMutableTransaction
         for (size_t i = 0; i < vin.size(); i++) {
             if (!vin[i].scriptWitness.IsNull()) {
                 return true;
+            }
+        }
+        return false;
+    }
+    
+    /**
+     * Check if this transaction contains quantum (FALCON-512) signatures.
+     * A transaction is considered quantum if any of its witness stacks contain
+     * signatures larger than 100 bytes (ECDSA signatures are max 72 bytes).
+     * 
+     * Requirements: 8.1 (support signatures up to 700 bytes)
+     * 
+     * @return true if the transaction contains quantum signatures
+     */
+    bool HasQuantumSignatures() const
+    {
+        // Quantum signatures are 600-700 bytes, ECDSA signatures are 64-72 bytes
+        // We use 100 bytes as the threshold to distinguish between them
+        static const size_t QUANTUM_SIGNATURE_THRESHOLD = 100;
+        
+        for (size_t i = 0; i < vin.size(); i++) {
+            if (!vin[i].scriptWitness.IsNull()) {
+                for (const auto& item : vin[i].scriptWitness.stack) {
+                    if (item.size() > QUANTUM_SIGNATURE_THRESHOLD) {
+                        return true;
+                    }
+                }
             }
         }
         return false;
